@@ -1,0 +1,75 @@
+using System.Globalization;
+using PelletTester.Core.Models;
+using PelletTester.Core.Storage;
+
+namespace PelletTester.Forms;
+
+/// <summary>"New Test" dialog: Identification, Sample, Client, Operator ... (spec 7.1).</summary>
+internal sealed class TestHeaderForm : DialogBase
+{
+    private readonly TextBox _identification;
+    private readonly TextBox _sample;
+    private readonly ComboBox _client;
+    private readonly DateTimePicker _dateOfSample;
+    private readonly ComboBox _operator;
+    private readonly NumericUpDown _pellets;
+    private readonly ComboBox _pelletType;
+
+    public TestHeaderForm(AppSettings settings) : base("New Test", 620)
+    {
+        _identification = AddRow("Identification *", new TextBox { MaxLength = 60, CharacterCasing = CharacterCasing.Upper });
+        _sample = AddRow("Sample", new TextBox { MaxLength = 30, Text = settings.LastSampleId, CharacterCasing = CharacterCasing.Upper });
+
+        _client = AddRow("Client", new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 30 });
+        _client.Items.AddRange(settings.ClientHistory.Cast<object>().ToArray());
+        _client.Text = settings.LastClient;
+
+        var dtf = CultureInfo.CurrentCulture.DateTimeFormat;
+        _dateOfSample = AddRow("Date of Sample", new DateTimePicker
+        {
+            Format = DateTimePickerFormat.Custom,
+            CustomFormat = dtf.ShortDatePattern + " " + dtf.LongTimePattern,
+            Value = DateTime.Now,
+        });
+
+        _operator = AddRow("Operator *", new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 30 });
+        _operator.Items.AddRange(settings.OperatorHistory.Cast<object>().ToArray());
+        _operator.Text = settings.LastOperator;
+
+        _pellets = AddRow("Number of Pellets", Number(TestHeader.MinPellets, TestHeader.MaxPellets, 0, settings.LastNumberOfPellets));
+
+        _pelletType = AddRow("Pellets Type", new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList });
+        _pelletType.Items.AddRange(TestHeader.PelletTypes.Cast<object>().ToArray());
+        _pelletType.SelectedItem = TestHeader.PelletTypes.Contains(settings.LastPelletType) ? settings.LastPelletType : "Fired";
+
+        AddRow("Unit", new TextBox { Text = "daN", ReadOnly = true });
+        AddRow("Date of Test", new Label { Text = "Set automatically when the test starts", ForeColor = Color.DimGray, TextAlign = ContentAlignment.MiddleLeft });
+
+        Shown += (_, _) => _identification.Focus();
+    }
+
+    public TestHeader Header { get; private set; } = new();
+
+    protected override bool ValidateAndApply()
+    {
+        var header = new TestHeader
+        {
+            Identification = _identification.Text.Trim(),
+            SampleId = _sample.Text.Trim(),
+            Client = _client.Text.Trim(),
+            DateOfSample = _dateOfSample.Value,
+            Operator = _operator.Text.Trim(),
+            NumberOfPellets = (int)_pellets.Value,
+            PelletType = _pelletType.SelectedItem as string ?? "Fired",
+            Unit = "daN",
+        };
+        var errors = header.Validate();
+        if (errors.Count > 0)
+        {
+            Error(string.Join(Environment.NewLine, errors));
+            return false;
+        }
+        Header = header;
+        return true;
+    }
+}

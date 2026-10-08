@@ -1,0 +1,74 @@
+namespace PelletTester.Core.Plc;
+
+/// <summary>
+/// ALL PLC addresses - single source of truth (spec section 5).
+/// Byte offsets are in NON-optimized data blocks. Do not add addresses anywhere else.
+/// </summary>
+public static class PlcAddresses
+{
+    // ----------------------------------------------------------------------------------------
+    // DB10 "PC_Comm" - commands, status, live values, setpoints
+    // ----------------------------------------------------------------------------------------
+    public const int Db10 = 10;
+
+    /// <summary>The poller reads DB10 bytes 0..45 in one call.</summary>
+    public const int Db10ReadLength = 46;
+
+    /// <summary>Total DB10 size including spare bytes (46..63 reserved).</summary>
+    public const int Db10Size = 64;
+
+    // Byte 0: commands PC -> PLC (PC sets TRUE, PLC resets). Write single bits only.
+    public const int CommandByte = 0;
+    public const int Bit_CmdStart = 0;          // DB10.DBX0.0
+    public const int Bit_CmdStop = 1;           // DB10.DBX0.1
+    public const int Bit_CmdAlarmReset = 2;     // DB10.DBX0.2
+    public const int Bit_CmdParamsWritten = 3;  // DB10.DBX0.3
+
+    // Byte 1: status PLC -> PC
+    public const int StatusByte = 1;
+    public const int Bit_StsReady = 0;          // DB10.DBX1.0
+    public const int Bit_StsRunning = 1;        // DB10.DBX1.1
+    public const int Bit_StsComplete = 2;       // DB10.DBX1.2
+    public const int Bit_StsAlarmActive = 3;    // DB10.DBX1.3
+    public const int Bit_StsAutoMode = 4;       // DB10.DBX1.4
+    public const int Bit_StsPumpOn = 5;         // DB10.DBX1.5
+    public const int Bit_StsAborted = 6;        // DB10.DBX1.6
+
+    public const int PlcHeartbeat = 2;          // Int   PLC -> PC   DB10.DBW2
+    public const int PcHeartbeat = 4;           // Int   PC -> PLC   DB10.DBW4
+    public const int SetPelletsToTest = 6;      // Int   PC -> PLC   DB10.DBW6
+    public const int ActPelletCounter = 8;      // Int   PLC -> PC   DB10.DBW8
+    public const int ActForce = 10;             // Real  PLC -> PC   DB10.DBD10  daN
+    public const int ActPosition = 14;          // Real  PLC -> PC   DB10.DBD14  mm
+    public const int ActPressure = 18;          // Real  PLC -> PC   DB10.DBD18  bar
+    public const int AlarmWord1 = 22;           // Word  PLC -> PC   DB10.DBW22  alarm bits 0..15
+    public const int AlarmWord2 = 24;           // Word  PLC -> PC   DB10.DBW24  alarm bits 16..31
+    public const int SetMinForce = 26;          // Real  PC -> PLC   DB10.DBD26  daN  TODO [TO CONFIRM meaning]
+    public const int SetMaxForce = 30;          // Real  PC -> PLC   DB10.DBD30  daN  TODO [TO CONFIRM]
+    public const int SetDelta = 34;             // Real  PC -> PLC   DB10.DBD34  daN  TODO [TO CONFIRM]
+    public const int SetNabla = 38;             // Real  PC -> PLC   DB10.DBD38  ms   TODO [TO CONFIRM]
+    public const int SetSpeed = 42;             // Real  PC -> PLC   DB10.DBD42  mm/s TODO [TO CONFIRM]
+
+    // ----------------------------------------------------------------------------------------
+    // DB11 "Results" - Array[1..200] of UDT_Pellet (12 bytes each)
+    // ----------------------------------------------------------------------------------------
+    public const int Db11 = 11;
+    public const int MaxPellets = 200;
+    public const int PelletElementSize = 12;
+    public const int Db11Size = MaxPellets * PelletElementSize; // 2400
+
+    public const int Pellet_Strength = 0;       // Real daN
+    public const int Pellet_Diameter = 4;       // Real mm
+    public const int Pellet_Deformation = 8;    // Real mm
+
+    /// <summary>Byte offset in DB11 of pellet element <paramref name="pelletNumber"/> (1-based).</summary>
+    public static int PelletOffset(int pelletNumber)
+    {
+        if (pelletNumber < 1 || pelletNumber > MaxPellets)
+            throw new ArgumentOutOfRangeException(nameof(pelletNumber), pelletNumber, "Pellet number must be 1..200.");
+        return (pelletNumber - 1) * PelletElementSize;
+    }
+
+    /// <summary>Symbolic address string, for logs and the PLC setup checklist.</summary>
+    public static string BitAddress(int db, int byteOffset, int bit) => $"DB{db}.DBX{byteOffset}.{bit}";
+}

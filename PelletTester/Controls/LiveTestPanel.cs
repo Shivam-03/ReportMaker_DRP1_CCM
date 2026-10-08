@@ -1,0 +1,283 @@
+using System.Diagnostics;
+using System.Globalization;
+using PelletTester.Core.Models;
+using PelletTester.Core.Reports;
+using ScottPlot.WinForms;
+
+namespace PelletTester.Controls;
+
+/// <summary>
+/// Live Test tab: header summary, big live force, pellet counter, machine lamps, results grid,
+/// force-vs-time graph (last 10 s) and running mean / min / max.
+/// </summary>
+internal sealed class LiveTestPanel : UserControl
+{
+    private const double GraphWindowSeconds = 10;
+
+    private readonly Label _header;
+    private readonly Label _force;
+    private readonly Label _counter;
+    private readonly Label _testState;
+    private readonly Label _stats;
+    private readonly Label _liveExtra;
+    private readonly StatusLamp _lampReady = new("Ready", UiTheme.Green);
+    private readonly StatusLamp _lampRunning = new("Running", UiTheme.Green);
+    private readonly StatusLamp _lampAuto = new("Auto", UiTheme.Green);
+    private readonly StatusLamp _lampPump = new("Pump", UiTheme.Green);
+    private readonly StatusLamp _lampAlarm = new("Alarm", UiTheme.Red);
+    private readonly DataGridView _grid;
+    private readonly FormsPlot _plot;
+
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly Queue<(double T, double F)> _forceHistory = new();
+    private long _lastPlotRefreshMs;
+
+    private TestRecord? _record;
+    private TestParameters _parameters = new();
+
+    public LiveTestPanel()
+    {
+        BackColor = UiTheme.Background;
+        Padding = new Padding(8);
+
+        // ---- header summary
+        _header = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 54,
+            BackColor = UiTheme.HeaderBack,
+            ForeColor = UiTheme.HeaderText,
+            Font = UiTheme.UiFont(10.5f),
+            Padding = new Padding(10, 4, 10, 4),
+            Text = "No test. Press \"New Test\" to enter the test data.",
+            TextAlign = ContentAlignment.MiddleLeft,
+        };
+
+        // ---- left column: force, counter, lamps, statistics
+        var left = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Left,
+            Width = 330,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            BackColor = UiTheme.Panel,
+            Padding = new Padding(10),
+            AutoScroll = true,
+        };
+
+        left.Controls.Add(Caption("LIVE FORCE"));
+        _force = new Label
+        {
+            Width = 300,
+            Height = 70,
+            Font = new Font("Segoe UI", 34f, FontStyle.Bold),
+            Text = "---",
+            TextAlign = ContentAlignment.MiddleRight,
+        };
+        left.Controls.Add(_force);
+        _liveExtra = new Label { Width = 300, Height = 24, Font = UiTheme.UiFont(9.5f), ForeColor = Color.DimGray, TextAlign = ContentAlignment.MiddleRight };
+        left.Controls.Add(_liveExtra);
+
+        left.Controls.Add(Caption("PELLETS"));
+        _counter = new Label
+        {
+            Width = 300,
+            Height = 56,
+            Font = new Font("Segoe UI", 26f, FontStyle.Bold),
+            Text = "0 / 0",
+            TextAlign = ContentAlignment.MiddleRight,
+        };
+        left.Controls.Add(_counter);
+        _testState = new Label { Width = 300, Height = 26, Font = UiTheme.UiFont(10.5f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleRight, Text = "Idle" };
+        left.Controls.Add(_testState);
+
+        left.Controls.Add(Caption("MACHINE"));
+        var lamps = new FlowLayoutPanel { Width = 300, Height = 130, FlowDirection = FlowDirection.LeftToRight, WrapContents = true };
+        lamps.Controls.AddRange(new Control[] { _lampReady, _lampRunning, _lampAuto, _lampPump, _lampAlarm });
+        left.Controls.Add(lamps);
+
+        left.Controls.Add(Caption("RUNNING STATISTICS"));
+        _stats = new Label { Width = 300, Height = 110, Font = new Font("Consolas", 11f), Text = "" };
+        left.Controls.Add(_stats);
+
+        // ---- right: grid (top) + graph (bottom)
+        _grid = new DataGridView
+        {
+            Dock = DockStyle.Fill,
+            ReadOnly = true,
+            AllowUserToAddRows = false,
+            AllowUserToDeleteRows = false,
+            AllowUserToResizeRows = false,
+            RowHeadersVisible = false,
+            SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+            BackgroundColor = UiTheme.Panel,
+            Font = UiTheme.UiFont(10f),
+        };
+        _grid.Columns.Add("No", "No");
+        _grid.Columns.Add("Strength", "Strength (daN)");
+        _grid.Columns.Add("Diameter", "Diameter (mm)");
+        _grid.Columns.Add("Deformation", "Deformation (mm)");
+        foreach (DataGridViewColumn col in _grid.Columns)
+        {
+            col.SortMode = DataGridViewColumnSortMode.NotSortable;
+            col.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+        }
+
+        _plot = new FormsPlot { Dock = DockStyle.Fill };
+        _plot.Plot.Title("Force (last 10 s)");
+        _plot.Plot.XLabel("Time (s)");
+        _plot.Plot.YLabel("Force (daN)");
+
+        var split = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Horizontal,
+            SplitterWidth = 6,
+        };
+        split.Panel1.Controls.Add(_grid);
+        split.Panel2.Controls.Add(_plot);
+        split.HandleCreated += (_, _) =>
+        {
+            try { split.SplitterDistance = Math.Max(100, split.Height / 2); } catch (InvalidOperationException) { }
+        };
+
+        var spacer = new Panel { Dock = DockStyle.Left, Width = 8 };
+        Controls.Add(split);
+        Controls.Add(spacer);
+        Controls.Add(left);
+        Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8 });
+        Controls.Add(_header);
+    }
+
+    private static Label Caption(string text) => new()
+    {
+        Text = text,
+        Width = 300,
+        Height = 26,
+        Font = UiTheme.UiFont(9f, FontStyle.Bold),
+        ForeColor = Color.DimGray,
+        TextAlign = ContentAlignment.BottomLeft,
+    };
+
+    /// <summary>Shows the header of a new / opened test and its results (if any).</summary>
+    public void ShowRecord(TestRecord? record)
+    {
+        _record = record;
+        _parameters = record?.Parameters ?? new TestParameters();
+        _grid.Rows.Clear();
+
+        if (record is null)
+        {
+            _header.Text = "No test. Press \"New Test\" to enter the test data.";
+            _counter.Text = "0 / 0";
+            _stats.Text = "";
+            return;
+        }
+
+        var h = record.Header;
+        _header.Text =
+            $"{h.Identification}   |   Sample: {h.SampleId}   |   Client: {h.Client}   |   Operator: {h.Operator}{Environment.NewLine}" +
+            $"Pellets: {h.NumberOfPellets}   |   Type: {h.PelletType}   |   Date of sample: {h.DateOfSample.ToString("g", CultureInfo.CurrentCulture)}" +
+            (record.StartTime is { } st ? $"   |   Started: {st.ToString("g", CultureInfo.CurrentCulture)}" : "");
+        AddRows(record.Results);
+        UpdateCounters();
+    }
+
+    /// <summary>New pellets read from the PLC.</summary>
+    public void AddPellets(IReadOnlyList<PelletResult> pellets)
+    {
+        AddRows(pellets);
+        UpdateCounters();
+    }
+
+    private void AddRows(IEnumerable<PelletResult> pellets)
+    {
+        var c = CultureInfo.CurrentCulture;
+        foreach (var p in pellets)
+        {
+            int i = _grid.Rows.Add(p.Number, Statistics.RoundStrength(p.Strength).ToString(c), p.Diameter.ToString("0.00", c), p.Deformation.ToString("0.00", c));
+            if (p.IsOutsideSizeRange(_parameters))
+                _grid.Rows[i].DefaultCellStyle.BackColor = UiTheme.OutOfRangeBack;
+        }
+        if (_grid.Rows.Count > 0)
+            _grid.FirstDisplayedScrollingRowIndex = _grid.Rows.Count - 1; // auto-scroll
+    }
+
+    private void UpdateCounters()
+    {
+        if (_record is null) return;
+        var results = _record.Results;
+        _counter.Text = $"{results.Count} / {_record.Header.NumberOfPellets}";
+        if (results.Count == 0)
+        {
+            _stats.Text = "Mean   -\nMin    -\nMax    -";
+            return;
+        }
+        var s = Statistics.Compute(results, _parameters);
+        var c = CultureInfo.CurrentCulture;
+        _stats.Text =
+            $"Mean  {Statistics.RoundStrength(s.AverageStrength).ToString(c),6} daN\n" +
+            $"SD    {s.StandardDeviation.ToString("0.0", c),6} daN\n" +
+            $"Min   {Statistics.RoundStrength(s.MinimumStrength).ToString(c),6} daN\n" +
+            $"Max   {Statistics.RoundStrength(s.MaximumStrength).ToString(c),6} daN";
+    }
+
+    public void SetTestState(string text, Color color)
+    {
+        _testState.Text = text;
+        _testState.ForeColor = color;
+    }
+
+    /// <summary>Live values from the poller (about 5 times per second).</summary>
+    public void UpdateStatus(MachineStatus? status, bool hasActiveAlarm)
+    {
+        var c = CultureInfo.CurrentCulture;
+        if (status is null)
+        {
+            _force.Text = "---";
+            _liveExtra.Text = "PLC offline";
+            _lampReady.On = _lampRunning.On = _lampAuto.On = _lampPump.On = false;
+            _lampAlarm.On = hasActiveAlarm;
+            return;
+        }
+
+        _force.Text = status.ForceDaN.ToString("0.0", c) + " daN";
+        _liveExtra.Text = $"Position {status.PositionMm.ToString("0.00", c)} mm   Pressure {status.PressureBar.ToString("0.0", c)} bar";
+        _lampReady.On = status.Ready;
+        _lampRunning.On = status.Running;
+        _lampAuto.On = status.AutoMode;
+        _lampPump.On = status.PumpOn;
+        _lampAlarm.On = status.AlarmActive || hasActiveAlarm;
+
+        double t = _clock.Elapsed.TotalSeconds;
+        _forceHistory.Enqueue((t, status.ForceDaN));
+        while (_forceHistory.Count > 0 && _forceHistory.Peek().T < t - GraphWindowSeconds)
+            _forceHistory.Dequeue();
+
+        // Redraw the graph about 5 times per second.
+        long now = _clock.ElapsedMilliseconds;
+        if (now - _lastPlotRefreshMs >= 190 && Visible)
+        {
+            _lastPlotRefreshMs = now;
+            RedrawGraph(t);
+        }
+    }
+
+    private void RedrawGraph(double now)
+    {
+        var xs = _forceHistory.Select(p => p.T - now).ToArray();
+        var ys = _forceHistory.Select(p => p.F).ToArray();
+        var plot = _plot.Plot;
+        plot.Clear();
+        if (xs.Length > 1)
+        {
+            var line = plot.Add.Scatter(xs, ys);
+            line.MarkerSize = 0;
+            line.LineWidth = 2;
+        }
+        double yMax = Math.Max(100, ys.Length == 0 ? 0 : ys.Max() * 1.15);
+        plot.Axes.SetLimits(-GraphWindowSeconds, 0, 0, yMax);
+        _plot.Refresh();
+    }
+}

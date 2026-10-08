@@ -1,0 +1,86 @@
+[
+  {
+    "Bit": 0,
+    "Code": "A001",
+    "Text": "Emergency stop pressed",
+    "Severity": "Fault"
+  },
+  {
+    "Bit": 1,
+    "Code": "A002",
+    "Text": "Hydraulic pump motor trip",
+    "Severity": "Fault"
+  },
+  {
+    "Bit": 2,
+    "Code": "A003",
+    "Text": "Hydraulic oil pressure low",
+    "Severity": "Fault"
+  },
+  {
+    "Bit": 3,
+    "Code": "A004",
+    "Text": "Hydraulic oil level low",
+    "Severity": "Warning"
+  },
+  {
+    "Bit": 4,
+    "Code": "A005",
+    "Text": "Hydraulic oil temperature high",
+    "Severity": "Warning"
+  },
+  {
+    "Bit": 5,
+    "Code": "A006",
+    "Text": "Force overload (> max load cell range)",
+    "Severity": "Fault"
+  },
+  {
+    "Bit": 6,
+    "Code": "A007",
+    "Text": "Load cell signal fault",
+    "Severity": "Fault"
+  },
+  {
+    "Bit": 7,
+    "Code": "A008",
+    "Text": "Position sensor fault",
+    "Severity": "Fault"
+  },
+  {
+    "Bit": 8,
+    "Code": "A009",
+    "Text": "Safety door / guard open",
+    "Severity": "Fault"
+  },
+  {
+    "Bit": 9,
+    "Code": "A010",
+    "Text": "Pellet feeder jam",
+    "Severity": "Warning"
+  },
+  {
+    "Bit": 10,
+    "Code": "A011",
+    "Text": "Platen upper limit reached",
+    "Severity": "Warning"
+  },
+  {
+    "Bit": 11,
+    "Code": "A012",
+    "Text": "Platen lower limit reached",
+    "Severity": "Warning"
+  },
+  {
+    "Bit": 12,
+    "Code": "A013",
+    "Text": "No pellet detected",
+    "Severity": "Warning"
+  },
+  {
+    "Bit": 13,
+    "Code": "A014",
+    "Text": "PC communication timeout (PLC side)",
+    "Severity": "Warning"
+  }
+]

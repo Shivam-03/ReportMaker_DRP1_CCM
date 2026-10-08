@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>PelletTester</RootNamespace>
+    <AssemblyName>PelletTester</AssemblyName>
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+    <ApplicationVisualStyles>true</ApplicationVisualStyles>
+    <ApplicationDefaultFont>Segoe UI, 10pt</ApplicationDefaultFont>
+    <!-- Allows building (not running) on non-Windows CI machines. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- ScottPlot.WinForms 5.0 references OpenTK 3 (.NET Framework build, only used by the unused OpenGL control). -->
+    <NoWarn>$(NoWarn);NU1701</NoWarn>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ScottPlot.WinForms" Version="5.0.56" />
+    <PackageReference Include="Serilog" Version="4.3.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PelletTester.Core\PelletTester.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="alarms.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>
