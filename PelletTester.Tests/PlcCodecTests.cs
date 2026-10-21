@@ -60,3 +60,17 @@ public class PlcCodecTests
         Assert.Equal(100, list[1].Strength);
     }
 }
+
+public class PlcDiagnosticsTests
+{
+    [Fact]
+    public async Task NoPlcListening_StopsAtTcpPortStep_WithHint()
+    {
+        // Nothing listens on port 102 on localhost -> connection refused.
+        var steps = await PlcDiagnostics.RunAsync("127.0.0.1", 0, 1);
+        var tcp = steps.Single(s => s.Name == "TCP port 102");
+        Assert.False(tcp.Ok);
+        Assert.NotNull(tcp.Hint);
+        Assert.Equal(tcp, steps[^1]);
+    }
+}

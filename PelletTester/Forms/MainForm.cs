@@ -35,7 +35,7 @@ internal sealed class MainForm : Form
     private readonly AlarmPanel _alarmPanel = new() { Dock = DockStyle.Fill };
     private readonly ChartsPanel _charts = new() { Dock = DockStyle.Fill };
 
-    private readonly ToolStripStatusLabel _stsPlc = new() { AutoSize = false, Width = 260, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.White };
+    private readonly ToolStripStatusLabel _stsPlc = new() { AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.White };
     private readonly ToolStripStatusLabel _stsMachine = new() { AutoSize = false, Width = 220, TextAlign = ContentAlignment.MiddleLeft, BorderSides = ToolStripStatusLabelBorderSides.Left };
     private readonly ToolStripStatusLabel _stsAlarm = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft, BorderSides = ToolStripStatusLabelBorderSides.Left };
     private readonly ToolStripStatusLabel _stsFile = new() { AutoSize = false, Width = 300, TextAlign = ContentAlignment.MiddleLeft, BorderSides = ToolStripStatusLabelBorderSides.Left };
@@ -129,6 +129,11 @@ internal sealed class MainForm : Form
         mTools.DropDownItems.Add(new ToolStripMenuItem("Open &data folder", null, (_, _) => OpenFolder(_services.Folders.Root)));
 
         var mHelp = new ToolStripMenuItem("&Help");
+        mHelp.DropDownItems.Add(new ToolStripMenuItem("&Test PLC connection...", null, (_, _) =>
+        {
+            using var f = new PlcTestForm(_settings.PlcIp, _settings.PlcRack, _settings.PlcSlot);
+            f.ShowDialog(this);
+        }));
         mHelp.DropDownItems.Add(new ToolStripMenuItem("&PLC setup checklist...", null, (_, _) => ShowPlcChecklist()));
         mHelp.DropDownItems.Add(new ToolStripMenuItem("&About...", null, (_, _) =>
         {
@@ -280,8 +285,9 @@ internal sealed class MainForm : Form
                 _stsPlc.BackColor = UiTheme.Amber;
                 break;
             default:
-                _stsPlc.Text = "PLC Offline";
-                _stsPlc.ToolTipText = message;
+                // Show the reason, e.g. "PLC Offline (Couldn't establish the connection to 192.168.0.1)".
+                _stsPlc.Text = message.Length > 90 ? message[..90] + "..." : message;
+                _stsPlc.ToolTipText = message + Environment.NewLine + "Help > Test PLC connection checks step by step.";
                 _stsPlc.BackColor = UiTheme.Red;
                 _live.UpdateStatus(null, _services.Alarms.ActiveAlarms.Count > 0);
                 _stsMachine.Text = "Machine: -";
