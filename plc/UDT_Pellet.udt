@@ -1,0 +1,11 @@
+// PelletTester - result of one pellet (12 bytes). Import in TIA Portal:
+// External source files > Add new external file > right-click > Generate blocks from source.
+TYPE "UDT_Pellet"
+VERSION : 0.1
+   STRUCT
+      Strength : Real;      // +0  daN  crushing force at break
+      Diameter : Real;      // +4  mm   initial diameter
+      Deformation : Real;   // +8  mm   deformation at break
+   END_STRUCT;
+
+END_TYPE

@@ -1,0 +1,15 @@
+// PelletTester - DB11 "Results" (2400 bytes, NOT optimized). Needs UDT_Pellet first.
+// After generating the block: Properties > General > Number = 11.
+// Pellet i starts at byte (i-1)*12: Strength +0, Diameter +4, Deformation +8.
+DATA_BLOCK "Results"
+{ S7_Optimized_Access := 'FALSE' }
+VERSION : 0.1
+NON_RETAIN
+   STRUCT
+      Pellet : Array[1..200] of "UDT_Pellet";
+   END_STRUCT;
+
+
+BEGIN
+
+END_DATA_BLOCK
