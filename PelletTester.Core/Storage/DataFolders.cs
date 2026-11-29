@@ -13,6 +13,8 @@ public sealed class DataFolders
     public string Reports => Path.Combine(Root, "Reports");
     public string Alarms => Path.Combine(Root, "Alarms");
     public string Logs => Path.Combine(Root, "Logs");
+    public string Audit => Path.Combine(Root, "Audit");
+    public string LimsOutbox => Path.Combine(Root, "LIMS_Outbox");
 
     public string TestsFor(DateTime dt) => Path.Combine(Tests, dt.ToString("yyyy"), dt.ToString("MM"));
     public string ReportsFor(DateTime dt) => Path.Combine(Reports, dt.ToString("yyyy"), dt.ToString("MM"));
@@ -23,6 +25,7 @@ public sealed class DataFolders
         Directory.CreateDirectory(Reports);
         Directory.CreateDirectory(Alarms);
         Directory.CreateDirectory(Logs);
+        Directory.CreateDirectory(Audit);
     }
 
     /// <summary>D:\CCM_Data, or C:\CCM_Data if drive D: is missing (or a home folder on non-Windows).</summary>

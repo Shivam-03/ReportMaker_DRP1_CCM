@@ -34,6 +34,8 @@ internal sealed class MainForm : Form
     private readonly ReportViewPanel _report = new() { Dock = DockStyle.Fill };
     private readonly AlarmPanel _alarmPanel = new() { Dock = DockStyle.Fill };
     private readonly ChartsPanel _charts = new() { Dock = DockStyle.Fill };
+    private readonly TabPage _tabHistory = new("History");
+    private readonly HistoryPanel _historyPanel = new() { Dock = DockStyle.Fill };
 
     private readonly ToolStripStatusLabel _stsPlc = new() { AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.White };
     private readonly ToolStripStatusLabel _stsMachine = new() { AutoSize = false, Width = 220, TextAlign = ContentAlignment.MiddleLeft, BorderSides = ToolStripStatusLabelBorderSides.Left };
@@ -41,9 +43,18 @@ internal sealed class MainForm : Form
     private readonly ToolStripStatusLabel _stsFile = new() { AutoSize = false, Width = 300, TextAlign = ContentAlignment.MiddleLeft, BorderSides = ToolStripStatusLabelBorderSides.Left };
     private readonly ToolStripStatusLabel _stsFolder = new() { AutoSize = true, BorderSides = ToolStripStatusLabelBorderSides.Left };
     private readonly ToolStripStatusLabel _stsClock = new() { AutoSize = true, BorderSides = ToolStripStatusLabelBorderSides.Left };
+    private readonly ToolStripStatusLabel _stsUser = new() { AutoSize = true, BorderSides = ToolStripStatusLabelBorderSides.Left };
+    private readonly ToolStripStatusLabel _stsMaint = new() { AutoSize = true, BorderSides = ToolStripStatusLabelBorderSides.Left, IsLink = true };
 
     private ToolStripButton _tbNew = null!, _tbOpen = null!, _tbSave = null!, _tbPrint = null!, _tbStart = null!, _tbStop = null!, _tbReset = null!;
     private ToolStripMenuItem _miSimIndicator = null!, _miSimulation = null!, _miSave = null!, _miSaveAs = null!, _miCsv = null!, _miPdf = null!, _miPrint = null!, _miPreview = null!;
+    private ToolStripMenuItem _miExcel = null!, _miLims = null!, _miParameters = null!, _miSettings = null!, _miUsers = null!, _miAudit = null!, _miBackup = null!, _miRestore = null!;
+
+    // Automatic log-off and backup
+    private DateTime _lastActivity = DateTime.Now;
+    private DateTime _lastBackupCheck = DateTime.MinValue;
+    private bool _backupRunning;
+    private bool _loggingOff;
 
     private readonly System.Windows.Forms.Timer _uiTimer = new() { Interval = 500 };
     private bool _flash;
@@ -65,6 +76,12 @@ internal sealed class MainForm : Form
 
         BuildLayout();
 
+        // Any mouse / keyboard input counts as activity for the automatic log-off.
+        Application.AddMessageFilter(new ActivityFilter(() => _lastActivity = DateTime.Now));
+        _historyPanel.OpenRequested += (_, path) => OpenTestFile(path);
+        _historyPanel.ExportRequested += (_, list) => ExportHistoryExcel(list);
+        _stsMaint.Click += (_, _) => ShowMaintenance();
+
         _alarmPanel.ResetButton.Click += async (_, _) => await ResetAlarmsAsync();
         _uiTimer.Tick += (_, _) => OnUiTimer();
 
@@ -73,7 +90,12 @@ internal sealed class MainForm : Form
             StartServices();
             _uiTimer.Start();
         };
-        Shown += (_, _) => OfferRecovery();
+        Shown += async (_, _) =>
+        {
+            OfferRecovery();
+            ShowDueReminders(startup: true);
+            await RetryLimsOutboxAsync();
+        };
         FormClosing += OnFormClosing;
     }
 
@@ -96,8 +118,12 @@ internal sealed class MainForm : Form
         mTest.DropDownItems.Add(new ToolStripSeparator());
         _miCsv = new ToolStripMenuItem("Export &CSV...", null, (_, _) => ExportCsv());
         _miPdf = new ToolStripMenuItem("Export P&DF...", null, (_, _) => ExportPdf());
-        mTest.DropDownItems.Add(_miCsv);
+        _miExcel = new ToolStripMenuItem("Export &Excel...", null, (_, _) => ExportExcel());
+        _miLims = new ToolStripMenuItem("Send to &LIMS", null, async (_, _) => await SendToLimsAsync(manual: true));
         mTest.DropDownItems.Add(_miPdf);
+        mTest.DropDownItems.Add(_miExcel);
+        mTest.DropDownItems.Add(_miCsv);
+        mTest.DropDownItems.Add(_miLims);
         mTest.DropDownItems.Add(new ToolStripSeparator());
         _miPrint = new ToolStripMenuItem("&Print...", null, (_, _) => PrintReport(), Keys.Control | Keys.P);
         _miPreview = new ToolStripMenuItem("Print Pre&view...", null, (_, _) => PrintPreview());
@@ -106,18 +132,68 @@ internal sealed class MainForm : Form
         mTest.DropDownItems.Add(new ToolStripSeparator());
         mTest.DropDownItems.Add(new ToolStripMenuItem("E&xit", null, (_, _) => Close()));
 
-        var mView = new ToolStripMenuItem("&View");
+        // "Show" menu as in the old software (Crushing Strength / Initial Diameter / graphs), plus the new tabs.
+        var mView = new ToolStripMenuItem("&Show");
         mView.DropDownItems.Add(new ToolStripMenuItem("&Live Test", null, (_, _) => _tabs.SelectedTab = _tabLive, Keys.F5));
-        mView.DropDownItems.Add(new ToolStripMenuItem("&Report", null, (_, _) => _tabs.SelectedTab = _tabReport, Keys.F6));
-        mView.DropDownItems.Add(new ToolStripMenuItem("&Alarms", null, (_, _) => _tabs.SelectedTab = _tabAlarms, Keys.F7));
-        mView.DropDownItems.Add(new ToolStripMenuItem("&Charts", null, (_, _) => _tabs.SelectedTab = _tabCharts, Keys.F8));
+        mView.DropDownItems.Add(new ToolStripMenuItem("&Report (Crushing Strength)", null, (_, _) => _tabs.SelectedTab = _tabReport, Keys.F6));
+        mView.DropDownItems.Add(new ToolStripMenuItem("&Strength / Diameter Graphs", null, (_, _) => _tabs.SelectedTab = _tabCharts, Keys.F7));
+        mView.DropDownItems.Add(new ToolStripMenuItem("&History and Trends", null, async (_, _) =>
+        {
+            _tabs.SelectedTab = _tabHistory;
+            await _historyPanel.SearchAsync();
+        }, Keys.F8));
+        mView.DropDownItems.Add(new ToolStripMenuItem("&Alarms", null, (_, _) => _tabs.SelectedTab = _tabAlarms, Keys.F9));
 
         var mMachine = new ToolStripMenuItem("&Machine");
-        mMachine.DropDownItems.Add(new ToolStripMenuItem("&Parameters...", null, (_, _) => ShowParameters()));
+        _miParameters = new ToolStripMenuItem("&Parameters...", null, (_, _) => ShowParameters());
+        mMachine.DropDownItems.Add(_miParameters);
         mMachine.DropDownItems.Add(new ToolStripMenuItem("&Reset Alarms", null, async (_, _) => await ResetAlarmsAsync()));
 
+        // "Diagnostics" menu as in the old software.
+        var mDiag = new ToolStripMenuItem("&Diagnostics");
+        mDiag.DropDownItems.Add(new ToolStripMenuItem("&Inputs and Outputs...", null, (_, _) =>
+        {
+            using var f = new IoDiagnosticsForm(() => _services.Poller.LastStatus);
+            f.ShowDialog(this);
+        }));
+        mDiag.DropDownItems.Add(new ToolStripMenuItem("&Calibration and Maintenance...", null, (_, _) => ShowMaintenance()));
+        mDiag.DropDownItems.Add(new ToolStripMenuItem("&Test PLC connection...", null, (_, _) =>
+        {
+            using var f = new PlcTestForm(_settings.PlcIp, _settings.PlcRack, _settings.PlcSlot);
+            f.ShowDialog(this);
+        }));
+        mDiag.DropDownItems.Add(new ToolStripMenuItem("&PLC setup checklist...", null, (_, _) => ShowPlcChecklist()));
+
         var mTools = new ToolStripMenuItem("T&ools");
-        mTools.DropDownItems.Add(new ToolStripMenuItem("&Settings...", null, (_, _) => ShowSettings()));
+        _miSettings = new ToolStripMenuItem("&Settings...", null, (_, _) => ShowSettings());
+        _miUsers = new ToolStripMenuItem("&Users...", null, (_, _) =>
+        {
+            if (!Require(Core.Security.Permission.ManageUsers)) return;
+            using var f = new UsersForm(AppSession.Users, _services.Audit);
+            f.ShowDialog(this);
+        });
+        _miAudit = new ToolStripMenuItem("&Audit Trail...", null, (_, _) =>
+        {
+            if (!Require(Core.Security.Permission.ViewAuditTrail)) return;
+            using var f = new AuditTrailForm(_services.Audit, AppSession.Users.Users.Select(u => u.UserName));
+            f.ShowDialog(this);
+        });
+        _miBackup = new ToolStripMenuItem("&Backup now", null, async (_, _) => await RunBackupAsync(manual: true));
+        _miRestore = new ToolStripMenuItem("&Restore from backup...", null, (_, _) => RestoreBackup());
+        mTools.DropDownItems.Add(_miSettings);
+        mTools.DropDownItems.Add(_miUsers);
+        mTools.DropDownItems.Add(_miAudit);
+        mTools.DropDownItems.Add(new ToolStripSeparator());
+        mTools.DropDownItems.Add(_miBackup);
+        mTools.DropDownItems.Add(_miRestore);
+        mTools.DropDownItems.Add(new ToolStripSeparator());
+        mTools.DropDownItems.Add(new ToolStripMenuItem("&Change my password...", null, (_, _) =>
+        {
+            if (AppSession.User is null) return;
+            using var f = new ChangePasswordForm(AppSession.Users, AppSession.User, requireCurrent: true);
+            if (f.ShowDialog(this) == DialogResult.OK) _services.Audit.Write("Password changed");
+        }));
+        mTools.DropDownItems.Add(new ToolStripMenuItem("&Log off / switch user", null, (_, _) => LogOff("Log off")));
         mTools.DropDownItems.Add(new ToolStripSeparator());
         _miSimIndicator = new ToolStripMenuItem("Simulation mode: OFF") { Enabled = false };
         mTools.DropDownItems.Add(_miSimIndicator);
@@ -129,11 +205,6 @@ internal sealed class MainForm : Form
         mTools.DropDownItems.Add(new ToolStripMenuItem("Open &data folder", null, (_, _) => OpenFolder(_services.Folders.Root)));
 
         var mHelp = new ToolStripMenuItem("&Help");
-        mHelp.DropDownItems.Add(new ToolStripMenuItem("&Test PLC connection...", null, (_, _) =>
-        {
-            using var f = new PlcTestForm(_settings.PlcIp, _settings.PlcRack, _settings.PlcSlot);
-            f.ShowDialog(this);
-        }));
         mHelp.DropDownItems.Add(new ToolStripMenuItem("&PLC setup checklist...", null, (_, _) => ShowPlcChecklist()));
         mHelp.DropDownItems.Add(new ToolStripMenuItem("&About...", null, (_, _) =>
         {
@@ -141,7 +212,7 @@ internal sealed class MainForm : Form
             f.ShowDialog(this);
         }));
 
-        menu.Items.AddRange(new ToolStripItem[] { mTest, mView, mMachine, mTools, mHelp });
+        menu.Items.AddRange(new ToolStripItem[] { mTest, mView, mMachine, mDiag, mTools, mHelp });
 
         // ---- Toolbar (large, touch friendly)
         var tool = new ToolStrip
@@ -192,7 +263,9 @@ internal sealed class MainForm : Form
         _tabReport.Controls.Add(_report);
         _tabAlarms.Controls.Add(_alarmPanel);
         _tabCharts.Controls.Add(_charts);
-        _tabs.TabPages.AddRange(new[] { _tabLive, _tabReport, _tabAlarms, _tabCharts });
+        _tabHistory.Controls.Add(_historyPanel);
+        _tabs.TabPages.AddRange(new[] { _tabLive, _tabReport, _tabCharts, _tabHistory, _tabAlarms });
+        _tabCharts.Text = "Graphs";
         foreach (TabPage page in _tabs.TabPages)
         {
             page.Font = UiTheme.UiFont();
@@ -201,7 +274,7 @@ internal sealed class MainForm : Form
 
         // ---- Status bar
         var status = new StatusStrip { Font = UiTheme.UiFont(10f), SizingGrip = true };
-        status.Items.AddRange(new ToolStripItem[] { _stsPlc, _stsMachine, _stsAlarm, _stsFile, _stsFolder, _stsClock });
+        status.Items.AddRange(new ToolStripItem[] { _stsPlc, _stsMachine, _stsAlarm, _stsMaint, _stsFile, _stsUser, _stsClock });
 
         Controls.Add(_tabs);
         Controls.Add(tool);
@@ -243,6 +316,10 @@ internal sealed class MainForm : Form
         _miSimIndicator.Text = "Simulation mode: " + (_settings.SimulationMode ? "ON" : "OFF");
         _miSimulation.Visible = _settings.SimulationMode;
         _stsFolder.Text = "Data: " + folders.Root;
+        _stsFile.ToolTipText = "Data folder: " + folders.Root;
+        _stsUser.Text = "User: " + AppSession.UserName + (AppSession.User is { } u ? $" ({u.Role})" : "");
+        _historyPanel.History = _services.History;
+        UpdateMaintenanceStatus();
         UpdateConnection(PlcConnectionState.Disconnected, "PLC Offline");
         OnTestStateChanged(ctrl.State);
 
@@ -341,6 +418,21 @@ internal sealed class MainForm : Form
         if (info.SaveError is not null)
             MessageBox.Show(this, info.SaveError, "Save error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
 
+        var rec = info.Record;
+        _services.Audit.Write(rec.Status == TestStatus.Completed ? "Test completed" : "Test aborted",
+            $"{rec.Header.Identification} / {rec.Header.SampleId} / {rec.Header.Client}: {rec.StatusText} {rec.AbortReason} -> {info.CcmPath}");
+        try
+        {
+            _services.Maintenance.AddPellets(rec.Results.Count);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Cannot update pellet counter");
+        }
+        UpdateMaintenanceStatus();
+        if (info.CcmPath is not null)
+            _ = SendToLimsAsync(manual: false);
+
         if (info.Record.Status == TestStatus.Completed && _settings.AutoPrint)
             AutoPrint();
         else if (info.Record.IsAborted)
@@ -367,6 +459,25 @@ internal sealed class MainForm : Form
             _stsAlarm.BackColor = SystemColors.Control;
             _stsAlarm.ForeColor = SystemColors.ControlText;
         }
+
+        if (_services is null) return;
+
+        // Automatic log-off (never while a test is running).
+        if (_settings.AutoLogoffMinutes > 0 && !_services.Controller.IsBusy && !_loggingOff
+            && DateTime.Now - _lastActivity > TimeSpan.FromMinutes(_settings.AutoLogoffMinutes)
+            && OwnedForms.Length == 0 && ActiveForm == this)
+        {
+            LogOff("Automatic log-off (inactivity)");
+        }
+
+        // Automatic backup: check every 10 minutes.
+        if (_settings.BackupIntervalHours > 0 && DateTime.Now - _lastBackupCheck > TimeSpan.FromMinutes(10))
+        {
+            _lastBackupCheck = DateTime.Now;
+            var last = _services.Backup.LastBackupTime(_settings.ResolvedBackupFolder);
+            if (last is null || DateTime.Now - last > TimeSpan.FromHours(_settings.BackupIntervalHours))
+                _ = RunBackupAsync(manual: false);
+        }
     }
 
     private void UpdateCommands()
@@ -379,10 +490,20 @@ internal sealed class MainForm : Form
         _tbNew.Enabled = !busy;
         _tbOpen.Enabled = !busy;
         _tbSave.Enabled = _miSave.Enabled = _miSaveAs.Enabled = hasRecord;
-        _miCsv.Enabled = _miPdf.Enabled = hasRecord;
+        _miCsv.Enabled = _miPdf.Enabled = _miExcel.Enabled = hasRecord;
+        _miLims.Enabled = hasRecord && _settings.Lims.Enabled && _shownPath is not null;
         _tbPrint.Enabled = _miPrint.Enabled = _miPreview.Enabled = hasRecord;
 
-        var reason = ctrl.WhyCannotStart();
+        _miParameters.Enabled = AppSession.Can(Core.Security.Permission.EditParameters);
+        _miSettings.Enabled = AppSession.Can(Core.Security.Permission.EditSettings);
+        _miUsers.Enabled = AppSession.Can(Core.Security.Permission.ManageUsers);
+        _miAudit.Enabled = AppSession.Can(Core.Security.Permission.ViewAuditTrail);
+        _miBackup.Enabled = AppSession.Can(Core.Security.Permission.Backup);
+        _miRestore.Enabled = AppSession.Can(Core.Security.Permission.RestoreBackup) && !busy;
+        bool canRun = AppSession.Can(Core.Security.Permission.RunTest);
+        _tbNew.Enabled &= canRun;
+
+        var reason = canRun ? ctrl.WhyCannotStart() : "Your user account cannot run tests.";
         _tbStart.Enabled = reason is null;
         _tbStart.ToolTipText = reason ?? "Start the test";
         _tbStart.BackColor = reason is null ? UiTheme.Green : UiTheme.Grey;
@@ -418,6 +539,8 @@ internal sealed class MainForm : Form
         _shownRecord = _services.Controller.Current;
         _shownPath = null;
         _shownDirty = false;
+        _services.Audit.Write("New test", $"{form.Header.Identification} / {form.Header.SampleId} / {form.Header.Client}, " +
+            $"{form.Header.NumberOfPellets} pellets, {form.Header.PelletType}, {form.Header.Unit}");
         _live.ShowRecord(_shownRecord);
         _report.Clear();
         _charts.ShowRecord(null);
@@ -434,11 +557,27 @@ internal sealed class MainForm : Form
             MessageBox.Show(this, reason, "Start", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
+        // Same question as the old software when the calibration is overdue.
+        bool expired = _services.Maintenance.CalibrationExpired(DateTime.Now);
+        if (expired)
+        {
+            if (MessageBox.Show(this, "Calibration date expired. Are you sure you want to continue the test?", "Confirm",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+        }
         try
         {
             _tbStart.Enabled = false;
             _tabs.SelectedTab = _tabLive;
+            if (_services.Controller.Current is { } rec)
+            {
+                rec.CreatedBy = AppSession.UserName;
+                rec.Calibration = _services.Maintenance.Snapshot(DateTime.Now);
+            }
             await _services.Controller.StartAsync();
+            var h = _services.Controller.Current!.Header;
+            _services.Audit.Write("Test started", $"{h.Identification} / {h.SampleId} / {h.Client}, {h.NumberOfPellets} pellets, operator {h.Operator}"
+                + (expired ? ", CALIBRATION EXPIRED (confirmed)" : ""));
         }
         catch (Exception ex)
         {
@@ -461,6 +600,7 @@ internal sealed class MainForm : Form
             return;
         try
         {
+            _services.Audit.Write("Test stopped by operator");
             await _services.Controller.StopAsync();
         }
         catch (Exception ex)
@@ -475,6 +615,7 @@ internal sealed class MainForm : Form
         try
         {
             await _services.Controller.ResetAlarmsAsync();
+            _services.Audit.Write("Alarms reset", string.Join(", ", _services.Alarms.ActiveAlarms.Select(a => a.Definition.Code)));
         }
         catch (Exception ex)
         {
@@ -492,20 +633,33 @@ internal sealed class MainForm : Form
             Title = "Open test",
         };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        OpenTestFile(dlg.FileName);
+    }
+
+    /// <summary>Opens a saved test (Open dialog or History tab).</summary>
+    private void OpenTestFile(string path)
+    {
+        if (_services.Controller.IsBusy)
+        {
+            MessageBox.Show(this, "A test is running. Open the file after the test.", "Open", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        if (!ConfirmDiscardUnsaved()) return;
         try
         {
-            var record = TestFileStore.Load(dlg.FileName);
+            var record = TestFileStore.Load(path);
             _shownRecord = record;
-            _shownPath = dlg.FileName;
+            _shownPath = path;
             _shownDirty = false;
             _live.ShowRecord(record);
             ShowReport();
             _charts.ShowRecord(record);
             _tabs.SelectedTab = _tabReport;
+            _services.Audit.Write("Test opened", path);
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Open failed {File}", dlg.FileName);
+            Log.Error(ex, "Open failed {File}", path);
             MessageBox.Show(this, "The file could not be opened:" + Environment.NewLine + ex.Message, "Open",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
@@ -532,6 +686,7 @@ internal sealed class MainForm : Form
         try
         {
             _services.Store.Save(_shownRecord, path);
+            _services.Audit.Write("Test saved", path);
             _shownPath = path;
             _shownDirty = false;
             ShowReport();
@@ -556,6 +711,7 @@ internal sealed class MainForm : Form
         try
         {
             TestFileStore.ExportCsv(_shownRecord, dlg.FileName);
+            _services.Audit.Write("Exported CSV", dlg.FileName);
         }
         catch (Exception ex)
         {
@@ -580,6 +736,7 @@ internal sealed class MainForm : Form
             UseWaitCursor = true;
             var charts = _settings.IncludeChartsInPdf ? ChartsPanel.RenderImages(record) : null;
             ReportPdfExporter.Export(BuildReportText(record), dlg.FileName, Path.GetFileNameWithoutExtension(dlg.FileName), charts);
+            _services.Audit.Write("Exported PDF", dlg.FileName);
         }
         catch (Exception ex)
         {
@@ -598,6 +755,7 @@ internal sealed class MainForm : Form
             CompanyLine = _settings.CompanyName,
             FileName = _shownPath is null ? null : Path.GetFileName(_shownPath),
             PrintedAt = DateTime.Now,
+            PrintedBy = AppSession.UserName,
         });
 
     private void ShowReport()
@@ -657,6 +815,7 @@ internal sealed class MainForm : Form
         try
         {
             printer.Document.Print();
+            _services.Audit.Write("Report printed", DocumentName());
         }
         catch (Exception ex)
         {
@@ -671,7 +830,7 @@ internal sealed class MainForm : Form
 
     private void ShowParameters()
     {
-        if (!PasswordForm.Ask(this, _settings, "The Parameters screen")) return;
+        if (!Require(Core.Security.Permission.EditParameters)) return;
         var ctrl = _services.Controller;
         bool online = _services.Poller.IsOnline;
         using var form = new ParametersForm(
@@ -680,8 +839,10 @@ internal sealed class MainForm : Form
             online ? () => ctrl.ReadPlcStatusAsync() : null);
         if (form.ShowDialog(this) != DialogResult.OK) return;
 
+        var changes = DescribeChanges(_settings.Parameters, form.Parameters);
         _settings.Parameters = form.Parameters;
         SaveSettings();
+        if (changes.Length > 0) _services.Audit.Write("Parameters changed", changes);
 
         // A test entered but not started yet uses the new values.
         if (ctrl.State == TestState.HeaderEntered && ctrl.Current is { } rec)
@@ -694,7 +855,7 @@ internal sealed class MainForm : Form
 
     private async void ShowSettings()
     {
-        if (!PasswordForm.Ask(this, _settings, "The Settings screen")) return;
+        if (!Require(Core.Security.Permission.EditSettings)) return;
         using var form = new SettingsForm(_settings);
         if (form.ShowDialog(this) != DialogResult.OK) return;
 
@@ -717,6 +878,7 @@ internal sealed class MainForm : Form
 
         _settings = updated;
         SaveSettings();
+        _services.Audit.Write("Settings changed", DescribeChanges(old, updated));
         _services.Controller.CompanyName = _settings.CompanyName;
         if (restart)
         {
@@ -806,6 +968,247 @@ internal sealed class MainForm : Form
     }
 
     // =====================================================================================================
+    // Users, audit, maintenance, backup, LIMS, Excel
+    // =====================================================================================================
+
+    /// <summary>Checks the logged-in user's role; shows a message when the right is missing.</summary>
+    private bool Require(Core.Security.Permission permission)
+    {
+        if (AppSession.Can(permission)) return true;
+        MessageBox.Show(this, $"This function needs the role {Core.Security.Permissions.MinimumRole(permission)} or higher." +
+            Environment.NewLine + $"Logged in: {AppSession.UserName} ({AppSession.User?.Role})", "Access denied",
+            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        _services.Audit.Write("Access denied", permission.ToString());
+        return false;
+    }
+
+    /// <summary>"Name: old -> new" for every changed simple property (lists and nested objects as JSON).</summary>
+    private static string DescribeChanges<T>(T before, T after)
+    {
+        var parts = new List<string>();
+        foreach (var prop in typeof(T).GetProperties().Where(p => p.CanRead && p.GetIndexParameters().Length == 0))
+        {
+            if (prop.Name.Contains("Password", StringComparison.OrdinalIgnoreCase) || prop.Name.Contains("History") || prop.Name.StartsWith("Last")) continue;
+            string a = System.Text.Json.JsonSerializer.Serialize(prop.GetValue(before));
+            string b = System.Text.Json.JsonSerializer.Serialize(prop.GetValue(after));
+            if (a != b) parts.Add($"{prop.Name}: {a} -> {b}");
+        }
+        return string.Join("; ", parts);
+    }
+
+    private void ExportExcel()
+    {
+        if (_shownRecord is null) return;
+        var record = _shownRecord;
+        using var dlg = new SaveFileDialog
+        {
+            Filter = "Excel workbook (*.xlsx)|*.xlsx",
+            FileName = Path.ChangeExtension(Path.GetFileName(_shownPath) ?? TestFileStore.BuildFileName(record), ".xlsx"),
+            InitialDirectory = _services.Folders.ReportsFor(record.StartTime ?? DateTime.Now),
+        };
+        Directory.CreateDirectory(dlg.InitialDirectory);
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            Core.Export.ExcelExporter.ExportTest(record, dlg.FileName, _shownPath is null ? null : Path.GetFileName(_shownPath));
+            _services.Audit.Write("Exported Excel", dlg.FileName);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Excel export failed");
+            MessageBox.Show(this, "Excel export failed: " + ex.Message, "Export Excel", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void ExportHistoryExcel(IReadOnlyList<TestSummary> tests)
+    {
+        if (tests.Count == 0)
+        {
+            MessageBox.Show(this, "Search first - the list is empty.", "Export Excel", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        using var dlg = new SaveFileDialog
+        {
+            Filter = "Excel workbook (*.xlsx)|*.xlsx",
+            FileName = $"CCM_history_{DateTime.Now:yyyyMMdd}.xlsx",
+            InitialDirectory = _services.Folders.Reports,
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            Core.Export.ExcelExporter.ExportHistory(tests, dlg.FileName);
+            _services.Audit.Write("Exported history to Excel", $"{tests.Count} tests -> {dlg.FileName}");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Excel export failed: " + ex.Message, "Export Excel", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    /// <summary>Sends the shown test to the LIMS (automatic after each test, or Test > Send to LIMS).</summary>
+    private async Task SendToLimsAsync(bool manual)
+    {
+        if (_shownRecord is not { } record || _shownPath is not { } path) return;
+        if (!_settings.Lims.Enabled)
+        {
+            if (manual) MessageBox.Show(this, "LIMS export is switched off (Tools > Settings > LIMS).", "LIMS");
+            return;
+        }
+        var lims = _services.Lims;
+        var result = await Task.Run(() => lims.SendAsync(record, path));
+        _services.Audit.Write(result.Ok ? "Sent to LIMS" : "LIMS transfer failed", $"{Path.GetFileName(path)}: {result.Message}");
+        if (manual || !result.Ok)
+            MessageBox.Show(this, result.Message, "LIMS", MessageBoxButtons.OK, result.Ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+    }
+
+    private async Task RetryLimsOutboxAsync()
+    {
+        try
+        {
+            var lims = _services.Lims;
+            int sent = await Task.Run(() => lims.RetryOutboxAsync());
+            if (sent > 0) _services.Audit.Write("LIMS outbox sent", $"{sent} queued tests");
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "LIMS outbox retry failed");
+        }
+    }
+
+    private void ShowMaintenance()
+    {
+        using var f = new MaintenanceForm(_services.Maintenance, _services.Audit, AppSession.Can(Core.Security.Permission.Maintenance));
+        f.ShowDialog(this);
+        UpdateMaintenanceStatus();
+    }
+
+    private void UpdateMaintenanceStatus()
+    {
+        var due = _services.Maintenance.DueItems(DateTime.Now);
+        int overdue = due.Count(d => d.State == Core.Maintenance.DueState.Overdue);
+        _stsMaint.Text = due.Count == 0 ? "Maintenance OK"
+            : overdue > 0 ? $"{overdue} calibration/maintenance OVERDUE" : $"{due.Count} maintenance due soon";
+        _stsMaint.BackColor = overdue > 0 ? UiTheme.FaultBack : due.Count > 0 ? UiTheme.WarningBack : SystemColors.Control;
+        _stsMaint.ToolTipText = string.Join(Environment.NewLine, due.Select(d => $"{d.Item.Name}: {d.Text}"));
+    }
+
+    /// <summary>Calibration / maintenance reminder after login.</summary>
+    private void ShowDueReminders(bool startup)
+    {
+        var due = _services.Maintenance.DueItems(DateTime.Now);
+        UpdateMaintenanceStatus();
+        if (due.Count == 0) return;
+        var text = string.Join(Environment.NewLine, due.Take(12).Select(d =>
+            (d.State == Core.Maintenance.DueState.Overdue ? "OVERDUE   " : "due soon  ") + d.Item.Name + "  -  " + d.Text));
+        if (MessageBox.Show(this, "Calibration / maintenance reminder:" + Environment.NewLine + Environment.NewLine + text +
+                Environment.NewLine + Environment.NewLine + "Open the Calibration and Maintenance window now?",
+                "Reminder", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+            ShowMaintenance();
+    }
+
+    private async Task RunBackupAsync(bool manual)
+    {
+        if (_backupRunning) return;
+        if (manual && !Require(Core.Security.Permission.Backup)) return;
+        _backupRunning = true;
+        var backup = _services.Backup;
+        var folder = _settings.ResolvedBackupFolder;
+        try
+        {
+            var info = await Task.Run(() => backup.CreateBackup(folder));
+            _services.Audit.Write(manual ? "Backup created" : "Automatic backup", $"{info.Path} ({info.SizeBytes / 1024} KB)");
+            if (manual)
+                MessageBox.Show(this, $"Backup created:{Environment.NewLine}{info.Path}", "Backup", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Backup failed");
+            _services.Audit.Write("Backup failed", ex.Message);
+            if (manual)
+                MessageBox.Show(this, "Backup failed: " + ex.Message, "Backup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            _backupRunning = false;
+        }
+    }
+
+    private void RestoreBackup()
+    {
+        if (!Require(Core.Security.Permission.RestoreBackup) || _services.Controller.IsBusy) return;
+        using var dlg = new OpenFileDialog
+        {
+            Filter = "PelletTester backup (*.zip)|*.zip",
+            InitialDirectory = _settings.ResolvedBackupFolder,
+            Title = "Restore from backup",
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        var overwrite = MessageBox.Show(this,
+            "Restore test files, reports and alarm logs from:" + Environment.NewLine + dlg.FileName + Environment.NewLine + Environment.NewLine +
+            "Yes = also replace files that exist now with the backup version" + Environment.NewLine +
+            "No = only restore missing files (recommended)" + Environment.NewLine + Environment.NewLine +
+            "The audit trail is never overwritten. Settings and users are not restored.",
+            "Restore", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+        if (overwrite == DialogResult.Cancel) return;
+        try
+        {
+            var result = _services.Backup.Restore(dlg.FileName, overwrite == DialogResult.Yes, includeConfig: false);
+            _services.Audit.Write("Backup restored", $"{dlg.FileName}: {result.FilesRestored} restored, {result.FilesSkipped} skipped");
+            MessageBox.Show(this, $"{result.FilesRestored} files restored, {result.FilesSkipped} skipped.", "Restore",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Restore failed");
+            MessageBox.Show(this, "Restore failed: " + ex.Message, "Restore", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    /// <summary>Log off: the window is locked until a user logs in. A running test continues.</summary>
+    private void LogOff(string reason)
+    {
+        if (_loggingOff) return;
+        _loggingOff = true;
+        try
+        {
+            _services.Audit.Write(reason);
+            var last = AppSession.UserName;
+            AppSession.User = null;
+            UpdateCommands();
+            Hide();
+            while (true)
+            {
+                using var login = new LoginForm(AppSession.Users, last);
+                login.LoginFailed += (_, e) => _services.Audit.Write("Login failed", $"{e.User}: {e.Result}", user: e.User);
+                if (login.ShowDialog() == DialogResult.OK && login.User is not null)
+                {
+                    AppSession.User = login.User;
+                    break;
+                }
+                if (!_services.Controller.IsBusy)
+                {
+                    _closingConfirmed = false;
+                    Show();
+                    AppSession.User = null;
+                    Close();
+                    return;
+                }
+                MessageBox.Show("A test is running - the program cannot be closed now. Please log in.", "PelletTester");
+            }
+            _services.Audit.CurrentUser = AppSession.UserName;
+            _services.Audit.Write("Login");
+            _stsUser.Text = "User: " + AppSession.UserName + $" ({AppSession.User!.Role})";
+            _lastActivity = DateTime.Now;
+            Show();
+            UpdateCommands();
+        }
+        finally
+        {
+            _loggingOff = false;
+        }
+    }
+
+    // =====================================================================================================
     // Startup / shutdown
     // =====================================================================================================
 
@@ -842,6 +1245,13 @@ internal sealed class MainForm : Form
     private async void OnFormClosing(object? sender, FormClosingEventArgs e)
     {
         if (_closingConfirmed) return;
+        if (AppSession.User is null && !_services.Controller.IsBusy)
+        {
+            // closed from the log-off screen
+            _closingConfirmed = true;
+            _ = _services.DisposeAsync();
+            return;
+        }
 
         if (_services.Controller.IsBusy)
         {
@@ -862,6 +1272,7 @@ internal sealed class MainForm : Form
         // Shut down asynchronously, then close for real.
         e.Cancel = true;
         _closingConfirmed = true;
+        _services.Audit.Write("Program closed");
         _uiTimer.Stop();
         try
         {
@@ -874,5 +1285,23 @@ internal sealed class MainForm : Form
             Log.Warning(ex, "Error during shutdown");
         }
         Close();
+    }
+}
+
+/// <summary>Records mouse / keyboard activity for the automatic log-off.</summary>
+internal sealed class ActivityFilter : IMessageFilter
+{
+    private readonly Action _onActivity;
+
+    public ActivityFilter(Action onActivity)
+    {
+        _onActivity = onActivity;
+    }
+
+    public bool PreFilterMessage(ref Message m)
+    {
+        // WM_KEYDOWN, WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MOUSEMOVE, WM_MOUSEWHEEL
+        if (m.Msg is 0x0100 or 0x0201 or 0x0204 or 0x0200 or 0x020A) _onActivity();
+        return false;
     }
 }

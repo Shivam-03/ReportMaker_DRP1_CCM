@@ -29,12 +29,18 @@ The PLC must allow PUT/GET access and DB10 / DB11 must be **non-optimized** — 
    - `%ProgramData%\PelletTester\settings.json` – settings
    - `%ProgramData%\PelletTester\alarms.json` – alarm texts (editable, restart the program after editing)
    - Data folder `D:\CCM_Data` (or `C:\CCM_Data` if there is no D: drive) with `Tests`, `Reports`, `Alarms`, `Logs`
-2. *Tools → Settings…* (engineer password, default **`ccm1234`** – change it on the same screen):
+   - `%ProgramData%\PelletTester\users.json` and `maintenance.json` – user accounts and calibration / maintenance plan
+2. Log in as **`admin`** / **`ccm1234`**. The program asks for a new password. Then create the lab users in
+   *Tools → Users* (roles Operator, Supervisor, Administrator).
+3. *Tools → Settings…* (Administrator):
    - PLC IP / rack 0 / slot 1
    - data folder, header line for the report, auto print, charts in PDF
    - *Simulation mode* lets you try the program without the machine (title bar shows **[SIMULATION]**).
-3. *Machine → Parameters…* to check Minimum / Maximum / Delta / Nabla / speed and the report settings.
-4. The status bar must show a green **PLC Online 192.168.0.1**.
+   - LIMS import folder / URL, backup folder (a network share is recommended), auto log-off.
+4. *Diagnostics → Calibration and Maintenance*: enter the last calibration dates (otherwise Start warns
+   "Calibration date expired").
+5. *Machine → Parameters…* to check Minimum / Maximum / Delta / Nabla / speed and the report settings.
+6. The status bar must show a green **PLC Online 192.168.0.1**.
 
 If several Windows users operate the PC, give the *Users* group *Modify* rights on
 `%ProgramData%\PelletTester` and on the data folder.

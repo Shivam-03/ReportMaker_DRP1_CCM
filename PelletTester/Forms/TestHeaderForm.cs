@@ -1,5 +1,6 @@
 using System.Globalization;
 using PelletTester.Core.Models;
+using PelletTester.Core.Reports;
 using PelletTester.Core.Storage;
 
 namespace PelletTester.Forms;
@@ -11,6 +12,8 @@ internal sealed class TestHeaderForm : DialogBase
     private readonly TextBox _sample;
     private readonly ComboBox _client;
     private readonly DateTimePicker _dateOfSample;
+    private readonly DateTimePicker _timeOfSample;
+    private readonly ComboBox _unit;
     private readonly ComboBox _operator;
     private readonly NumericUpDown _pellets;
     private readonly ComboBox _pelletType;
@@ -24,13 +27,9 @@ internal sealed class TestHeaderForm : DialogBase
         _client.Items.AddRange(settings.ClientHistory.Cast<object>().ToArray());
         _client.Text = settings.LastClient;
 
-        var dtf = CultureInfo.CurrentCulture.DateTimeFormat;
-        _dateOfSample = AddRow("Date of Sample", new DateTimePicker
-        {
-            Format = DateTimePickerFormat.Custom,
-            CustomFormat = dtf.ShortDatePattern + " " + dtf.LongTimePattern,
-            Value = DateTime.Now,
-        });
+        // Separate date and time pickers, like the old software.
+        _dateOfSample = AddRow("Sample Date", new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Now });
+        _timeOfSample = AddRow("Sample Time", new DateTimePicker { Format = DateTimePickerFormat.Time, ShowUpDown = true, Value = DateTime.Now });
 
         _operator = AddRow("Operator *", new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 30 });
         _operator.Items.AddRange(settings.OperatorHistory.Cast<object>().ToArray());
@@ -42,7 +41,9 @@ internal sealed class TestHeaderForm : DialogBase
         _pelletType.Items.AddRange(TestHeader.PelletTypes.Cast<object>().ToArray());
         _pelletType.SelectedItem = TestHeader.PelletTypes.Contains(settings.LastPelletType) ? settings.LastPelletType : "Fired";
 
-        AddRow("Unit", new TextBox { Text = "daN", ReadOnly = true });
+        _unit = AddRow("Unit", new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList });
+        _unit.Items.AddRange(StrengthUnits.All.Cast<object>().ToArray());
+        _unit.SelectedItem = StrengthUnits.Normalize(settings.LastUnit);
         AddRow("Date of Test", new Label { Text = "Set automatically when the test starts", ForeColor = Color.DimGray, TextAlign = ContentAlignment.MiddleLeft });
 
         Shown += (_, _) => _identification.Focus();
@@ -57,11 +58,11 @@ internal sealed class TestHeaderForm : DialogBase
             Identification = _identification.Text.Trim(),
             SampleId = _sample.Text.Trim(),
             Client = _client.Text.Trim(),
-            DateOfSample = _dateOfSample.Value,
+            DateOfSample = _dateOfSample.Value.Date + _timeOfSample.Value.TimeOfDay,
             Operator = _operator.Text.Trim(),
             NumberOfPellets = (int)_pellets.Value,
             PelletType = _pelletType.SelectedItem as string ?? "Fired",
-            Unit = "daN",
+            Unit = _unit.SelectedItem as string ?? StrengthUnits.DaN,
         };
         var errors = header.Validate();
         if (errors.Count > 0)

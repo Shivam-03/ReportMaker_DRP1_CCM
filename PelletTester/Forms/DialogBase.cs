@@ -61,7 +61,7 @@ internal class DialogBase : Form
 
         var outer = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Location = new Point(12, 12),
             FlowDirection = FlowDirection.TopDown,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
@@ -73,6 +73,21 @@ internal class DialogBase : Form
 
         AcceptButton = null; // Enter must not close the dialog accidentally on touch keyboards
         CancelButton = CancelBtn;
+    }
+
+    /// <summary>Long dialogs (e.g. Settings) scroll instead of growing past the screen (1366x768 panels).</summary>
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        var area = Screen.FromControl(this).WorkingArea;
+        if (Height > area.Height - 40)
+        {
+            AutoSize = false;
+            AutoScroll = true;
+            Height = area.Height - 40;
+            Width += SystemInformation.VerticalScrollBarWidth;
+            Top = area.Top + 20;
+        }
     }
 
     /// <summary>Called when OK is pressed. Return false to keep the dialog open.</summary>

@@ -118,6 +118,7 @@ internal sealed class LiveTestPanel : UserControl
         _grid.Columns.Add("Strength", "Strength (daN)");
         _grid.Columns.Add("Diameter", "Diameter (mm)");
         _grid.Columns.Add("Deformation", "Deformation (mm)");
+        _grid.Columns.Add("Stress", "Stress (MPa)");
         foreach (DataGridViewColumn col in _grid.Columns)
         {
             col.SortMode = DataGridViewColumnSortMode.NotSortable;
@@ -166,6 +167,7 @@ internal sealed class LiveTestPanel : UserControl
         _record = record;
         _parameters = record?.Parameters ?? new TestParameters();
         _grid.Rows.Clear();
+        _grid.Columns["Strength"]!.HeaderText = $"Strength ({StrengthUnits.Normalize(record?.Header.Unit)})";
 
         if (record is null)
         {
@@ -196,7 +198,9 @@ internal sealed class LiveTestPanel : UserControl
         var c = CultureInfo.CurrentCulture;
         foreach (var p in pellets)
         {
-            int i = _grid.Rows.Add(p.Number, Statistics.RoundStrength(p.Strength).ToString(c), p.Diameter.ToString("0.00", c), p.Deformation.ToString("0.00", c));
+            double shown = StrengthUnits.FromDaN(p.Strength, _record?.Header.Unit);
+            int i = _grid.Rows.Add(p.Number, Statistics.RoundStrength(shown).ToString(c), p.Diameter.ToString("0.00", c),
+                p.Deformation.ToString("0.00", c), CompressiveStress.Hiramatsu(p.Strength, p.Diameter).ToString("0.00", c));
             if (p.IsOutsideSizeRange(_parameters))
                 _grid.Rows[i].DefaultCellStyle.BackColor = UiTheme.OutOfRangeBack;
         }
@@ -214,13 +218,15 @@ internal sealed class LiveTestPanel : UserControl
             _stats.Text = "Mean   -\nMin    -\nMax    -";
             return;
         }
-        var s = Statistics.Compute(results, _parameters);
+        var shown = StrengthUnits.InReportUnit(_record);
+        var s = Statistics.Compute(shown.Results, _parameters);
         var c = CultureInfo.CurrentCulture;
+        var u = StrengthUnits.Normalize(_record.Header.Unit);
         _stats.Text =
-            $"Mean  {Statistics.RoundStrength(s.AverageStrength).ToString(c),6} daN\n" +
-            $"SD    {s.StandardDeviation.ToString("0.0", c),6} daN\n" +
-            $"Min   {Statistics.RoundStrength(s.MinimumStrength).ToString(c),6} daN\n" +
-            $"Max   {Statistics.RoundStrength(s.MaximumStrength).ToString(c),6} daN";
+            $"Mean  {s.AverageStrength.ToString("0.0", c),7} {u}\n" +
+            $"SD    {s.StandardDeviation.ToString("0.0", c),7} {u}\n" +
+            $"Min   {Statistics.RoundStrength(s.MinimumStrength).ToString(c),7} {u}\n" +
+            $"Max   {Statistics.RoundStrength(s.MaximumStrength).ToString(c),7} {u}";
     }
 
     public void SetTestState(string text, Color color)

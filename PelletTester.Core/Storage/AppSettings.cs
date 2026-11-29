@@ -27,8 +27,27 @@ public sealed class AppSettings
     public bool IncludeChartsInPdf { get; set; }
     public string CompanyName { get; set; } = ReportOptions.DefaultCompanyLine;
 
+    // ---- LIMS
+    public Integration.LimsSettings Lims { get; set; } = new();
+
+    // ---- Backup
+    /// <summary>Backup destination (e.g. a network share or second disk). Empty = {DataFolder}\Backup.</summary>
+    public string BackupFolder { get; set; } = "";
+
+    /// <summary>Automatic backup interval in hours (0 = off).</summary>
+    public int BackupIntervalHours { get; set; } = 24;
+
+    public int BackupKeepCount { get; set; } = 30;
+
+    // ---- Calibration / maintenance
+    /// <summary>Days before a due date when the reminder starts.</summary>
+    public int MaintenanceWarnDays { get; set; } = 14;
+
     // ---- Security
-    /// <summary>SHA-256 hex hash of the engineer password (default "ccm1234").</summary>
+    /// <summary>Log off automatically after this many minutes without mouse / keyboard input (0 = never, never during a test).</summary>
+    public int AutoLogoffMinutes { get; set; } = 30;
+
+    /// <summary>Legacy engineer password hash (version 1.0). Replaced by user accounts; kept so old settings files load.</summary>
     public string PasswordHash { get; set; } = HashPassword(DefaultPassword);
 
     // ---- Remembered values
@@ -39,7 +58,11 @@ public sealed class AppSettings
     public string LastOperator { get; set; } = "";
     public string LastPelletType { get; set; } = "Fired";
     public string LastSampleId { get; set; } = "";
+    public string LastUnit { get; set; } = "daN";
+    public string LastLoginUser { get; set; } = "";
     public int LastNumberOfPellets { get; set; } = TestHeader.DefaultPellets;
+
+    public string ResolvedBackupFolder => string.IsNullOrWhiteSpace(BackupFolder) ? Path.Combine(ResolvedDataFolder, "Backup") : BackupFolder;
 
     public string ResolvedDataFolder => string.IsNullOrWhiteSpace(DataFolder) ? DataFolders.DefaultRoot() : DataFolder;
 
@@ -64,6 +87,7 @@ public sealed class AppSettings
         LastOperator = h.Operator;
         LastPelletType = h.PelletType;
         LastSampleId = h.SampleId;
+        LastUnit = h.Unit;
         LastNumberOfPellets = h.NumberOfPellets;
         AddHistory(ClientHistory, h.Client);
         AddHistory(OperatorHistory, h.Operator);

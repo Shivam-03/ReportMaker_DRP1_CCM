@@ -1,13 +1,28 @@
 using PelletTester.Core.Alarms;
+using PelletTester.Core.Integration;
+using PelletTester.Core.Maintenance;
 using PelletTester.Core.Plc;
+using PelletTester.Core.Security;
 using PelletTester.Core.Storage;
 using PelletTester.Core.Testing;
 using Serilog;
 
 namespace PelletTester;
 
+/// <summary>Logged-in user for the whole program (survives a restart of the services).</summary>
+internal static class AppSession
+{
+    public static UserAccount? User { get; set; }
+
+    public static string UserName => User?.UserName ?? "system";
+
+    public static bool Can(Permission p) => User is not null && User.Role.Allows(p);
+
+    public static UserStore Users { get; } = new(Path.Combine(SettingsStore.AppFolder, "users.json"));
+}
+
 /// <summary>
-/// Creates and owns the Core services (PLC, poller, alarms, controller) for one configuration.
+/// Creates and owns the Core services (PLC, poller, alarms, controller, audit, history, LIMS ...) for one configuration.
 /// Recreated when the PLC / simulation / data folder settings change.
 /// </summary>
 internal sealed class AppServices : IAsyncDisposable
@@ -22,6 +37,14 @@ internal sealed class AppServices : IAsyncDisposable
         Alarms = alarms;
         Store = store;
         Controller = controller;
+        Audit = new AuditTrail(folders.Audit) { CurrentUser = AppSession.UserName };
+        History = new TestHistory(folders.Tests);
+        Maintenance = new MaintenanceStore(Path.Combine(SettingsStore.AppFolder, "maintenance.json"))
+        {
+            WarnDaysBefore = Math.Max(0, settings.MaintenanceWarnDays),
+        };
+        Lims = new LimsExporter(settings.Lims, folders.LimsOutbox);
+        Backup = new BackupService(folders.Root, SettingsStore.AppFolder) { KeepCount = Math.Max(1, settings.BackupKeepCount) };
     }
 
     public AppSettings Settings { get; }
@@ -31,6 +54,11 @@ internal sealed class AppServices : IAsyncDisposable
     public AlarmManager Alarms { get; }
     public TestFileStore Store { get; }
     public TestController Controller { get; }
+    public AuditTrail Audit { get; }
+    public TestHistory History { get; }
+    public MaintenanceStore Maintenance { get; }
+    public LimsExporter Lims { get; }
+    public BackupService Backup { get; }
 
     public SimulatedPlcService? Simulator => Plc as SimulatedPlcService;
 

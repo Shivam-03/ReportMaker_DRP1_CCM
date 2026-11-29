@@ -4,6 +4,21 @@ Windows 10 PC software for the CCM (Cold Crushing Strength) machine at Emirates 
 It replaces the old Windows XP program and talks to a Siemens **S7-1200** PLC over S7 / ISO-on-TCP.
 The full specification is in [`docs/PelletTester_SPEC.md`](docs/PelletTester_SPEC.md).
 
+## Features (version 1.1)
+
+- Test workflow with the S7-1200: New Test (unit daN / kgf / N), Start / Stop, live force graph, results grid, alarms.
+- Report in the layout of the old software (screen, print, PDF), compressive stress from load and diameter.
+- Graphs: strength histogram, strength / diameter per pellet, strength vs diameter.
+- History tab: search / filter saved tests, trend chart, Excel export.
+- Export: PDF, Excel (.xlsx), CSV; LIMS transfer (file drop and/or HTTP POST with retry queue).
+- Users with roles (Operator / Supervisor / Administrator), login, auto log-off, hash-chained audit trail.
+- Calibration and maintenance plan with reminders (days and pellet counter), expired-calibration warning at Start.
+- Automatic zip backup and restore; crash recovery of a running test.
+- Diagnostics: Inputs and Outputs, PLC connection test, PLC setup checklist.
+
+See [`docs/FEATURES_AND_RECOMMENDATIONS.md`](docs/FEATURES_AND_RECOMMENDATIONS.md) for the end-user requirement mapping and
+recommended next features.
+
 ## Solution
 
 | Project | Contents |
@@ -18,8 +33,12 @@ PelletTester.Core/
   Plc/        PlcAddresses (ALL addresses), IPlcService, S7PlcService, SimulatedPlcService, PlcPoller, S7Codec
   Testing/    TestController (Idle → HeaderEntered → Starting → Running → Completed / Aborted)
   Reports/    Statistics, ReportTextBuilder, ReportPageLayout, ReportPrinter, ReportPdfExporter
-  Storage/    TestFileStore (.ccm JSON, CSV), SettingsStore / AppSettings, DataFolders, AppLogging
+  Storage/    TestFileStore (.ccm JSON, CSV), TestHistory (search index), BackupService, SettingsStore / AppSettings
   Alarms/     AlarmManager, AlarmLog (daily CSV), AlarmDefinitionStore (alarms.json)
+  Security/   UserStore (roles, PBKDF2), AuditTrail (hash-chained CSV)
+  Maintenance/ MaintenanceStore (calibration / maintenance plan, pellet counter)
+  Integration/ LimsExporter (JSON / CSV file drop, HTTP POST, outbox)
+  Export/     ExcelExporter (ClosedXML)
 ```
 
 ## Build and test
@@ -32,7 +51,8 @@ dotnet test  PelletTester.Tests
 .\publish.ps1          # self-contained single-file release in .\publish\PelletTester
 ```
 
-Run the program in **simulation mode** (Tools → Settings → Simulation mode, password `ccm1234`) to try a complete
+First login: user **`admin`**, password **`ccm1234`** (a new password must be chosen). Run the program in
+**simulation mode** (Tools → Settings → Simulation mode) to try a complete
 test without a PLC. Tools → Simulator can inject alarms and simulate a cable pull.
 
 ## Key design points

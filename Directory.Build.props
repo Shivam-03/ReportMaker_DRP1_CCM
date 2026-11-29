@@ -5,6 +5,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Company>Emirates Steel - DRP 1 Lab</Company>
     <Product>PelletTester</Product>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
   </PropertyGroup>
 </Project>

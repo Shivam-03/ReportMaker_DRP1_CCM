@@ -1,4 +1,5 @@
 using System.Net;
+using PelletTester.Core.Integration;
 using PelletTester.Core.Storage;
 
 namespace PelletTester.Forms;
@@ -12,7 +13,11 @@ internal sealed class SettingsForm : DialogBase
     private readonly TextBox _folder;
     private readonly CheckBox _simulation, _simFast, _autoPrint, _charts;
     private readonly TextBox _company;
-    private readonly TextBox _newPassword, _confirmPassword;
+    private readonly CheckBox _limsEnabled, _limsCompletedOnly;
+    private readonly TextBox _limsFolder, _limsUrl, _limsInstrument, _limsMethod;
+    private readonly ComboBox _limsFormat;
+    private readonly TextBox _backupFolder;
+    private readonly NumericUpDown _backupHours, _backupKeep, _warnDays, _logoff;
 
     public SettingsForm(AppSettings current) : base("Settings", 680)
     {
@@ -46,9 +51,25 @@ internal sealed class SettingsForm : DialogBase
         _autoPrint = AddRow("Auto print", new CheckBox { Text = "Print the report automatically when a test completes", Checked = _settings.AutoPrint });
         _charts = AddRow("Charts in PDF", new CheckBox { Text = "Include charts in PDF", Checked = _settings.IncludeChartsInPdf });
 
-        AddSection("Engineer password (leave empty to keep)");
-        _newPassword = AddRow("New password", new TextBox { UseSystemPasswordChar = true });
-        _confirmPassword = AddRow("Confirm password", new TextBox { UseSystemPasswordChar = true });
+        AddSection("LIMS connection");
+        _limsEnabled = AddRow("LIMS export", new CheckBox { Text = "Send each finished test to the LIMS", Checked = _settings.Lims.Enabled });
+        _limsFolder = AddRow("LIMS import folder", new TextBox { Text = _settings.Lims.ExportFolder, PlaceholderText = @"\\lims-server\import\ccm" });
+        _limsFormat = AddRow("File format", new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList });
+        _limsFormat.Items.AddRange(Enum.GetNames<LimsFormat>());
+        _limsFormat.SelectedItem = _settings.Lims.Format.ToString();
+        _limsUrl = AddRow("HTTP endpoint (optional)", new TextBox { Text = _settings.Lims.HttpUrl, PlaceholderText = "https://lims/api/ccm" });
+        _limsInstrument = AddRow("Instrument ID", new TextBox { Text = _settings.Lims.InstrumentId });
+        _limsMethod = AddRow("Method code", new TextBox { Text = _settings.Lims.MethodCode });
+        _limsCompletedOnly = AddRow("Aborted tests", new CheckBox { Text = "Send completed tests only", Checked = _settings.Lims.CompletedOnly });
+
+        AddSection("Backup");
+        _backupFolder = AddRow("Backup folder", new TextBox { Text = _settings.BackupFolder, PlaceholderText = Path.Combine(_settings.ResolvedDataFolder, "Backup") });
+        _backupHours = AddRow("Automatic backup every (h)", Number(0, 720, 0, _settings.BackupIntervalHours));
+        _backupKeep = AddRow("Keep last backups", Number(1, 365, 0, _settings.BackupKeepCount));
+
+        AddSection("Reminders and security");
+        _warnDays = AddRow("Maintenance warning (days before)", Number(0, 90, 0, _settings.MaintenanceWarnDays));
+        _logoff = AddRow("Auto log-off (minutes, 0 = never)", Number(0, 480, 0, _settings.AutoLogoffMinutes));
     }
 
     /// <summary>The edited settings (a copy - only valid after OK).</summary>
@@ -70,19 +91,16 @@ internal sealed class SettingsForm : DialogBase
             return false;
         }
 
-        if (_newPassword.Text.Length > 0 || _confirmPassword.Text.Length > 0)
+        var limsUrl = _limsUrl.Text.Trim();
+        if (limsUrl.Length > 0 && !(Uri.TryCreate(limsUrl, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)))
         {
-            if (_newPassword.Text != _confirmPassword.Text)
-            {
-                Error("The two passwords are different.");
-                return false;
-            }
-            if (_newPassword.Text.Length < 4)
-            {
-                Error("The password must have at least 4 characters.");
-                return false;
-            }
-            _settings.PasswordHash = AppSettings.HashPassword(_newPassword.Text);
+            Error("The LIMS HTTP endpoint must be a full http:// or https:// address (or empty).");
+            return false;
+        }
+        if (_limsEnabled.Checked && _limsFolder.Text.Trim().Length == 0 && limsUrl.Length == 0)
+        {
+            Error("LIMS export needs an import folder or an HTTP endpoint.");
+            return false;
         }
 
         _settings.PlcIp = ip;
@@ -95,6 +113,18 @@ internal sealed class SettingsForm : DialogBase
         _settings.CompanyName = string.IsNullOrWhiteSpace(_company.Text) ? Core.Reports.ReportOptions.DefaultCompanyLine : _company.Text.Trim();
         _settings.AutoPrint = _autoPrint.Checked;
         _settings.IncludeChartsInPdf = _charts.Checked;
+        _settings.Lims.Enabled = _limsEnabled.Checked;
+        _settings.Lims.ExportFolder = _limsFolder.Text.Trim();
+        _settings.Lims.Format = Enum.Parse<LimsFormat>((string)_limsFormat.SelectedItem!);
+        _settings.Lims.HttpUrl = limsUrl;
+        _settings.Lims.InstrumentId = _limsInstrument.Text.Trim();
+        _settings.Lims.MethodCode = _limsMethod.Text.Trim();
+        _settings.Lims.CompletedOnly = _limsCompletedOnly.Checked;
+        _settings.BackupFolder = _backupFolder.Text.Trim();
+        _settings.BackupIntervalHours = (int)_backupHours.Value;
+        _settings.BackupKeepCount = (int)_backupKeep.Value;
+        _settings.MaintenanceWarnDays = (int)_warnDays.Value;
+        _settings.AutoLogoffMinutes = (int)_logoff.Value;
         return true;
     }
 }
