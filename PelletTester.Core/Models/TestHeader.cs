@@ -30,7 +30,7 @@ public sealed class TestHeader
 
     public string PelletType { get; set; } = "Fired";
 
-    /// <summary>Fixed "daN".</summary>
+    /// <summary>Strength unit for display and report: daN, kgf or N (results are stored in daN).</summary>
     public string Unit { get; set; } = "daN";
 
     /// <summary>Returns a list of validation errors (empty when valid).</summary>

@@ -41,6 +41,14 @@ public sealed record MachineStatus
     public float SetNabla { get; init; }
     public float SetSpeed { get; init; }
 
+    public ushort Inputs { get; init; }
+    public ushort Outputs { get; init; }
+    public short RawForce { get; init; }
+    public short RawDiameter { get; init; }
+
+    public bool Input(int bit) => (Inputs & (1 << bit)) != 0;
+    public bool Output(int bit) => (Outputs & (1 << bit)) != 0;
+
     /// <summary>Alarm bits 0..31 (AlarmWord1 = bits 0..15, AlarmWord2 = bits 16..31).</summary>
     public uint AlarmBits => AlarmWord1 | ((uint)AlarmWord2 << 16);
 
@@ -92,6 +100,10 @@ public sealed record MachineStatus
             SetDelta = S7Codec.GetReal(db10, PlcAddresses.SetDelta),
             SetNabla = S7Codec.GetReal(db10, PlcAddresses.SetNabla),
             SetSpeed = S7Codec.GetReal(db10, PlcAddresses.SetSpeed),
+            Inputs = S7Codec.GetWord(db10, PlcAddresses.InputWord),
+            Outputs = S7Codec.GetWord(db10, PlcAddresses.OutputWord),
+            RawForce = S7Codec.GetInt(db10, PlcAddresses.RawForce),
+            RawDiameter = S7Codec.GetInt(db10, PlcAddresses.RawDiameter),
         };
     }
 }

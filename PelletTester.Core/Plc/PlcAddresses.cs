@@ -11,8 +11,8 @@ public static class PlcAddresses
     // ----------------------------------------------------------------------------------------
     public const int Db10 = 10;
 
-    /// <summary>The poller reads DB10 bytes 0..45 in one call.</summary>
-    public const int Db10ReadLength = 46;
+    /// <summary>The poller reads DB10 bytes 0..53 in one call.</summary>
+    public const int Db10ReadLength = 54;
 
     /// <summary>Total DB10 size including spare bytes (46..63 reserved).</summary>
     public const int Db10Size = 64;
@@ -48,6 +48,27 @@ public static class PlcAddresses
     public const int SetDelta = 34;             // Real  PC -> PLC   DB10.DBD34  daN  TODO [TO CONFIRM]
     public const int SetNabla = 38;             // Real  PC -> PLC   DB10.DBD38  ms   TODO [TO CONFIRM]
     public const int SetSpeed = 42;             // Real  PC -> PLC   DB10.DBD42  mm/s TODO [TO CONFIRM]
+
+    // Diagnostics (Help > Inputs and Outputs, like the old software). TODO [TO CONFIRM] bit list with the PLC program.
+    public const int InputWord = 46;            // Word  PLC -> PC   DB10.DBW46  machine inputs (see IoNames)
+    public const int OutputWord = 48;           // Word  PLC -> PC   DB10.DBW48  machine outputs (see IoNames)
+    public const int RawForce = 50;             // Int   PLC -> PC   DB10.DBW50  load cell A/D value (div)
+    public const int RawDiameter = 52;          // Int   PLC -> PC   DB10.DBW52  diameter sensor A/D value (div)
+
+    /// <summary>Input bits of DB10.DBW46 (bit 0 = first), as in the old "Inputs and Outputs" window.</summary>
+    public static readonly string[] InputNames =
+    [
+        "Superior Limit", "Inferior Limit", "Pellet Contact", "Feeding Position", "Test Position",
+        "Cleaning Position", "Pellet Feeding", "Fail Safe", "Emergency Switch",
+    ];
+
+    /// <summary>Output bits of DB10.DBW48 (bit 0 = first).</summary>
+    public static readonly string[] OutputNames =
+    [
+        "Vibratory Feeder", "SVRP - Feeding Cylinder Return Valve", "SVAP - Feeding Cylinder Advance Valve",
+        "SVDC - Compression Cylinder Downward Valve", "SVSC - Compression Cylinder Upward Valve",
+        "SVARC - Compression Cylinder Upward Fast Valve", "SVB - Blocking Valve", "Alarm",
+    ];
 
     // ----------------------------------------------------------------------------------------
     // DB11 "Results" - Array[1..200] of UDT_Pellet (12 bytes each)

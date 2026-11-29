@@ -36,7 +36,14 @@ NON_RETAIN
       Set_Delta_daN : Real;        // 34   PC -> PLC  "Delta"
       Set_Nabla_ms : Real;         // 38   PC -> PLC  "Nabla"
       Set_Speed_mm_s : Real;       // 42   PC -> PLC  platen speed
-      Spare : Array[46..63] of Byte;  // 46..63 reserved
+      InputWord : Word;            // 46   PLC -> PC  machine inputs: bit0 Superior Limit, 1 Inferior Limit, 2 Pellet Contact,
+                                   //      3 Feeding Position, 4 Test Position, 5 Cleaning Position, 6 Pellet Feeding,
+                                   //      7 Fail Safe, 8 Emergency Switch
+      OutputWord : Word;           // 48   PLC -> PC  machine outputs: bit0 Vibratory Feeder, 1 SVRP, 2 SVAP, 3 SVDC,
+                                   //      4 SVSC, 5 SVARC, 6 SVB, 7 Alarm
+      Raw_Force : Int;             // 50   PLC -> PC  load cell A/D value (div)
+      Raw_Diameter : Int;          // 52   PLC -> PC  diameter sensor A/D value (div)
+      Spare : Array[54..63] of Byte;  // 54..63 reserved
    END_STRUCT;
 
 

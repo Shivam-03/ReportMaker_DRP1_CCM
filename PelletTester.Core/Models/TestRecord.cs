@@ -32,6 +32,12 @@ public sealed class TestRecord
     /// <summary>Company / site line printed under the report title.</summary>
     public string? CompanyName { get; set; }
 
+    /// <summary>Logged-in user who ran the test (audit trail / traceability).</summary>
+    public string? CreatedBy { get; set; }
+
+    /// <summary>Calibration status of the machine when the test was run.</summary>
+    public CalibrationSnapshot? Calibration { get; set; }
+
     public bool IsAborted => Status == TestStatus.Aborted;
 
     /// <summary>"ABORTED — n of N pellets", "COMPLETED" or "IN PROGRESS".</summary>
@@ -41,4 +47,14 @@ public sealed class TestRecord
         TestStatus.Completed => "COMPLETED",
         _ => $"IN PROGRESS — {Results.Count} of {Header.NumberOfPellets} pellets",
     };
+}
+
+/// <summary>Calibration dates copied into each test so the report shows the state at test time.</summary>
+public sealed class CalibrationSnapshot
+{
+    public DateTime? ForceCalibrated { get; set; }
+    public DateTime? DiameterCalibrated { get; set; }
+
+    /// <summary>True when the test was started although a calibration was overdue.</summary>
+    public bool Expired { get; set; }
 }

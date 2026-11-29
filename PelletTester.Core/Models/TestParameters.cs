@@ -26,7 +26,8 @@ public sealed class TestParameters
     // ---- PC only ----
 
     public double SizeRangeMin { get; set; } = 10.00;
-    public double SizeRangeMax { get; set; } = 12.50;
+    /// <summary>Default 16.00 mm as in the old software (diameter calibration range).</summary>
+    public double SizeRangeMax { get; set; } = 16.00;
 
     public List<double> AccumulatedFrequencyLimits { get; set; } = [20, 78, 100, 150, 250];
 
@@ -38,6 +39,9 @@ public sealed class TestParameters
     /// TODO [TO CONFIRM] with the lab: include or exclude (default: include).
     /// </summary>
     public bool ExcludeOutOfSizeRange { get; set; }
+
+    /// <summary>Show the compressive stress (MPa) calculated from load and diameter.</summary>
+    public bool ShowCompressiveStress { get; set; } = true;
 
     public TestParameters Clone()
     {

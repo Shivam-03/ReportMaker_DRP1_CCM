@@ -79,7 +79,7 @@ public static class PlcDiagnostics
             return steps;
         }
 
-        // 4. DB10 (must exist, be non-optimized and be at least 46 bytes long)
+        // 4. DB10 (must exist, be non-optimized and be at least Db10ReadLength bytes long)
         byte[] db10;
         try
         {

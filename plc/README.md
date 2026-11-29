@@ -16,7 +16,7 @@ Source files to create the PC communication blocks in TIA Portal (S7-1200), exac
 3. Open each DB → **Properties → General → Number**: set **10** for `PC_Comm` and **11** for `Results`.
 4. Check **Properties → Attributes → "Optimized block access" is NOT ticked** (the files already set this).
 5. Open DB10 and check the **Offset** column: `Sts_Ready` = 1.0, `PLC_Heartbeat` = 2.0, `Act_Force_daN` = 10.0,
-   `AlarmWord1` = 22.0, `Set_MinForce_daN` = 26.0, `Set_Speed_mm_s` = 42.0.
+   `AlarmWord1` = 22.0, `Set_MinForce_daN` = 26.0, `Set_Speed_mm_s` = 42.0, `InputWord` = 46.0, `Raw_Diameter` = 52.0.
 6. Compile and download (with "Permit access with PUT/GET" ticked in the CPU properties).
 
 Then run **Help → Test PLC connection** in PelletTester.
@@ -40,5 +40,7 @@ Then run **Help → Test PLC connection** in PelletTester.
 - **End**: after `Set_PelletsToTest` pellets: `Sts_Running := FALSE`, `Sts_Complete := TRUE`.
 - **Abort**: `Sts_Running := FALSE`, `Sts_Aborted := TRUE`.
 - **Live values**: copy force, position and pressure into `Act_Force_daN`, `Act_Position_mm`, `Act_Pressure_bar` every cycle.
+- **Diagnostics**: copy the machine inputs / outputs into `InputWord` / `OutputWord` (bit list in the DB comments) and the raw
+  A/D values into `Raw_Force` / `Raw_Diameter` (shown in PelletTester under Diagnostics > Inputs and Outputs).
 - **Alarms**: alarm bits in `AlarmWord1` / `AlarmWord2` as listed in `alarms.json`.
 - **PC watchdog (optional)**: if `PC_Heartbeat` does not change for 5 s, raise alarm A014 (bit 13).

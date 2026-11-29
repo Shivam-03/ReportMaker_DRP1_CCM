@@ -67,7 +67,7 @@ internal static class TestData
             NumberOfPellets = 100,
             PelletType = "Fired",
         },
-        Parameters = new TestParameters(),
+        Parameters = new TestParameters { SizeRangeMax = 12.5 },
         Results = Pellets().Take(count).ToList(),
         StartTime = new DateTime(2021, 11, 24, 12, 23, 13),
         EndTime = new DateTime(2021, 11, 24, 12, 26, 0),

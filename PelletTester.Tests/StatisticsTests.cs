@@ -20,7 +20,7 @@ public class StatisticsTests
     [Fact]
     public void Compute_MatchesKnownDataset()
     {
-        var s = Statistics.Compute(TestData.Pellets(), new TestParameters());
+        var s = Statistics.Compute(TestData.Pellets(), new TestParameters { SizeRangeMax = 12.5 });
 
         Assert.Equal(100, s.TestedCount);
         Assert.Equal(100, s.UsedCount);
@@ -36,7 +36,7 @@ public class StatisticsTests
     [Fact]
     public void Compute_ExcludeOutOfSizeRange_UsesOnlyInRangePellets()
     {
-        var s = Statistics.Compute(TestData.Pellets(), new TestParameters { ExcludeOutOfSizeRange = true });
+        var s = Statistics.Compute(TestData.Pellets(), new TestParameters { SizeRangeMax = 12.5, ExcludeOutOfSizeRange = true });
 
         Assert.Equal(100, s.TestedCount);
         Assert.Equal(98, s.UsedCount);

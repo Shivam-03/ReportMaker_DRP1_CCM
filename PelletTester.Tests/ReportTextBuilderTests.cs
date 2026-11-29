@@ -26,6 +26,13 @@ public class ReportTextBuilderTests
             PrintedAt = new DateTime(2026, 9, 25, 9, 50, 10),
         }));
 
+    private static int Index(string[] lines, string text)
+    {
+        int i = Array.IndexOf(lines, text);
+        Assert.True(i >= 0, "Line not found: " + text);
+        return i;
+    }
+
     [Fact]
     public void Header_MatchesOldSoftwareLayout()
     {
@@ -33,28 +40,28 @@ public class ReportTextBuilderTests
 
         Assert.Equal("IRON ORE PELLETS CRUSHING STRENGTH TEST", lines[0]);
         Assert.Equal("Emirates Steel - DRP 1 Lab - CCM Machine", lines[1]);
-        Assert.Contains("TEST DATA", lines);
-        Assert.Contains("  Identification        BSC #27 FINAL SAMPLE", lines);
-        Assert.Contains("  Sample                IOP", lines);
-        Assert.Contains("  Client                ESI", lines);
-        Assert.Contains("  Date of Test          11/24/2021 12:23:13 PM", lines);
-        Assert.Contains("  Date of Sample        11/24/2021 12:22:40 PM", lines);
-        Assert.Contains("  Operator              AAF", lines);
-        Assert.Contains("  Number of Pellets     100", lines);
-        Assert.Contains("  Pellets Type          Fired", lines);
-        Assert.Contains("  Unit                  daN", lines);
-        Assert.Contains("  Test Parameters       Minimum Value:   98 daN", lines);
-        Assert.Contains("                        Maximum Value:  588 daN", lines);
-        Assert.Contains("                        Delta:           78 daN", lines);
-        Assert.Contains("                        Nabla:          500 ms", lines);
+        Assert.Contains("TEST DATA:", lines);
+        Assert.Contains("Identification            : BSC #27 FINAL SAMPLE", lines);
+        Assert.Contains("Sample                    : IOP", lines);
+        Assert.Contains("Client                    : ESI", lines);
+        Assert.Contains("Date of Test              : 11/24/2021 12:23:13 PM", lines);
+        Assert.Contains("Date of Sample            : 11/24/2021 12:22:40 PM", lines);
+        Assert.Contains("Operator                  : AAF", lines);
+        Assert.Contains("Number of Pellets         : 100", lines);
+        Assert.Contains("Pellets Type              : Fired", lines);
+        Assert.Contains("Unit                      : daN", lines);
+        Assert.Contains("Test Parameters           : Minimum Value:   98 daN", lines);
+        Assert.Contains("                            Maximum Value:  588 daN", lines);
+        Assert.Contains("                            Delta:           78 daN", lines);
+        Assert.Contains("                            Nabla:          500 ms", lines);
     }
 
     [Fact]
     public void MeasuredValues_AreFilledColumnWise_20RowsBy5Columns()
     {
         var lines = BuildLines(TestData.Record());
-        int start = Array.IndexOf(lines, "MEASURED VALUES:  Strength (daN)   (Initial Diameter (mm)   Deformation (mm))");
-        Assert.True(start > 0);
+        int start = Index(lines, "Measured Values: Strength (daN), Initial Diameter (mm) and Deformation (mm)") + 1;
+        Assert.Equal("", lines[start]);
 
         // Row 1 = pellets 1, 21, 41, 61, 81
         Assert.Equal("  330 (12.48 0.41)   333 (11.79 0.72)   369 (11.45 0.28)   285 (11.18 0.57)   454 (10.96 0.51)", lines[start + 1]);
@@ -71,22 +78,25 @@ public class ReportTextBuilderTests
     public void Statistics_Section()
     {
         var lines = BuildLines(TestData.Record());
-        Assert.Contains("  Number of tested pellets       100", lines);
-        Assert.Contains("  Size Range                     10.00 mm to 12.50 mm", lines);
-        Assert.Contains("  Average Strength               324 daN", lines);
-        Assert.Contains("  Standard Deviation             110.9 daN", lines);
-        Assert.Contains("  Minimum Value                  20 daN", lines);
-        Assert.Contains("  Maximum Value                  1000 daN", lines);
-        Assert.Contains("  Average Initial Diameter       11.32 mm", lines);
-        Assert.Contains("  Average Deformation            0.60 mm", lines);
-        Assert.Contains("  Pellets outside size range     2", lines);
+        Assert.Contains("TEST STATISTICS:", lines);
+        Assert.Contains("Number of tested pellets  : 100", lines);
+        Assert.Contains("Size Range                : 10.00 mm to 12.50 mm", lines);
+        Assert.Contains("Crushing Strength (mean)  : 323.8 daN", lines);
+        Assert.Contains("Standard Deviation        : 110.9 daN", lines);
+        Assert.Contains("Test Speed                : 15.0 mm/min", lines);
+        Assert.Contains("Minimum Value             : 20 daN", lines);
+        Assert.Contains("Maximum Value             : 1000 daN", lines);
+        Assert.Contains("Average Initial Diameter  : 11.32 mm", lines);
+        Assert.Contains("Average Deformation       : 0.60 mm", lines);
+        Assert.Contains(lines, l => l.StartsWith("Compressive Stress (mean) : ") && l.Contains(" MPa"));
+        Assert.Contains("Pellets outside size range: 2", lines);
     }
 
     [Fact]
     public void AccumulatedFrequency_Section()
     {
         var lines = BuildLines(TestData.Record());
-        int i = Array.IndexOf(lines, "ACCUMULATED FREQUENCY (daN)");
+        int i = Index(lines, "ACCUMULATED FREQUENCY (daN):");
         Assert.Equal("      < 20        < 78       < 100       < 150       < 250", lines[i + 1]);
         Assert.Equal("         0           2           3           3          17", lines[i + 2]);
         Assert.Equal("  ( 0.00%)    ( 2.00%)    ( 3.00%)    ( 3.00%)    (17.00%)", lines[i + 3]);
@@ -96,7 +106,7 @@ public class ReportTextBuilderTests
     public void Histogram_Section()
     {
         var lines = BuildLines(TestData.Record());
-        int i = Array.IndexOf(lines, "HISTOGRAM (daN)");
+        int i = Index(lines, "HISTOGRAM (daN):");
         Assert.Equal("    0-  49     2  (  2.00%)  **", lines[i + 1]);
         Assert.Equal("   50-  99     1  (  1.00%)  *", lines[i + 2]);
         Assert.Equal("  100- 149     0  (  0.00%)", lines[i + 3]);
@@ -117,6 +127,37 @@ public class ReportTextBuilderTests
     }
 
     [Fact]
+    public void Unit_Kgf_ConvertsStrengths()
+    {
+        var record = TestData.Record();
+        record.Header.Unit = "kgf";
+        var lines = BuildLines(record);
+        Assert.Contains("Unit                      : kgf", lines);
+        Assert.Contains("Measured Values: Strength (kgf), Initial Diameter (mm) and Deformation (mm)", lines);
+        // 330 daN = 336.5 kgf -> 337 ; mean 323.758 daN = 330.1 kgf
+        int start = Index(lines, "Measured Values: Strength (kgf), Initial Diameter (mm) and Deformation (mm)");
+        Assert.StartsWith("  337 (12.48 0.41)", lines[start + 2]);
+        Assert.Contains("Crushing Strength (mean)  : 330.1 kgf", lines);
+        // machine parameters stay in daN
+        Assert.Contains("Test Parameters           : Minimum Value:   98 daN", lines);
+    }
+
+    [Theory]
+    [InlineData("daN", 100, 100)]
+    [InlineData("N", 100, 1000)]
+    [InlineData("kgf", 98.0665, 100)]
+    public void StrengthUnits_Convert(string unit, double daN, double expected) =>
+        Assert.Equal(expected, StrengthUnits.FromDaN(daN, unit), 6);
+
+    [Fact]
+    public void CompressiveStress_Hiramatsu()
+    {
+        // F = 300 daN = 3000 N, d = 12 mm: 2.8 * 3000 / (pi * 144) = 18.568 MPa
+        Assert.Equal(18.568, CompressiveStress.Hiramatsu(300, 12), 3);
+        Assert.Equal(0, CompressiveStress.Hiramatsu(300, 0));
+    }
+
+    [Fact]
     public void AbortedTest_IsMarkedInTitle_AndUsesTestedPelletsOnly()
     {
         var record = TestData.Record(37);
@@ -124,11 +165,11 @@ public class ReportTextBuilderTests
         var lines = BuildLines(record);
 
         Assert.Equal("IRON ORE PELLETS CRUSHING STRENGTH TEST   *** TEST ABORTED — 37 of 100 pellets ***", lines[0]);
-        Assert.Contains("  Abort Reason          Stopped by operator", lines);
-        Assert.Contains("  Number of tested pellets       37", lines);
+        Assert.Contains("Abort Reason              : Stopped by operator", lines);
+        Assert.Contains("Number of tested pellets  : 37", lines);
 
         // 37 pellets -> 8 rows; last row has 4 entries (pellets 8, 16, 24, 32)
-        int start = Array.IndexOf(lines, "MEASURED VALUES:  Strength (daN)   (Initial Diameter (mm)   Deformation (mm))");
+        int start = Index(lines, "Measured Values: Strength (daN), Initial Diameter (mm) and Deformation (mm)") + 1;
         Assert.Equal(4, lines[start + 8].Split('(').Length - 1);
     }
 

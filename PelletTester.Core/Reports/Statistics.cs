@@ -69,6 +69,13 @@ public static class Statistics
         };
     }
 
+    /// <summary>Mean compressive stress (MPa, Hiramatsu) of the pellets used for the statistics. Strengths must be in daN.</summary>
+    public static double AverageStress(IReadOnlyCollection<PelletResult> resultsDaN, TestParameters p)
+    {
+        var used = UsedPellets(resultsDaN, p);
+        return used.Count == 0 ? 0 : used.Average(r => CompressiveStress.Hiramatsu(r.Strength, r.Diameter));
+    }
+
     /// <summary>
     /// Accumulated frequency: for each limit L, the count of pellets with (rounded) strength &lt; L and the
     /// percentage count / n x 100. The rounded integer strength is used so the result agrees with the printed values.

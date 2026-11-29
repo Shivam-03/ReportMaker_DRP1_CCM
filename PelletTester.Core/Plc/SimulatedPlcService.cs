@@ -243,6 +243,13 @@ public sealed class SimulatedPlcService : IPlcService
 
     private void SetLive(double force, double position)
     {
+        bool running = GetStatus(PlcAddresses.Bit_StsRunning);
+        ushort inputs = (ushort)((running ? 1 << 4 : 1 << 3) | (force > 1 ? 1 << 2 : 0) | (1 << 7)); // test/feeding pos, contact, fail safe OK
+        ushort outputs = (ushort)(running ? (force > 1 ? 1 << 3 : (1 << 0) | (1 << 2)) : 0);
+        S7Codec.SetWord(_db10, PlcAddresses.InputWord, inputs);
+        S7Codec.SetWord(_db10, PlcAddresses.OutputWord, outputs);
+        S7Codec.SetInt(_db10, PlcAddresses.RawForce, (short)Math.Clamp(force / 0.583658 * 0.980665, 0, 32000));
+        S7Codec.SetInt(_db10, PlcAddresses.RawDiameter, (short)(160 + (position * 40)));
         S7Codec.SetReal(_db10, PlcAddresses.ActForce, (float)force);
         S7Codec.SetReal(_db10, PlcAddresses.ActPosition, (float)position);
         S7Codec.SetReal(_db10, PlcAddresses.ActPressure, (float)(force * 0.35)); // arbitrary cylinder ratio
