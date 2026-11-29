@@ -27,6 +27,9 @@ public sealed class AppSettings
     public bool IncludeChartsInPdf { get; set; }
     public string CompanyName { get; set; } = ReportOptions.DefaultCompanyLine;
 
+    // ---- Machine configuration (old Diagnostics > Configuration)
+    public MachineConfiguration Configuration { get; set; } = new();
+
     // ---- LIMS
     public Integration.LimsSettings Lims { get; set; } = new();
 

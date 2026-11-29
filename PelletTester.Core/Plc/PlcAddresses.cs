@@ -14,8 +14,8 @@ public static class PlcAddresses
     /// <summary>The poller reads DB10 bytes 0..53 in one call.</summary>
     public const int Db10ReadLength = 54;
 
-    /// <summary>Total DB10 size including spare bytes (46..63 reserved).</summary>
-    public const int Db10Size = 64;
+    /// <summary>Total DB10 size including spare bytes (66..71 reserved).</summary>
+    public const int Db10Size = 72;
 
     // Byte 0: commands PC -> PLC (PC sets TRUE, PLC resets). Write single bits only.
     public const int CommandByte = 0;
@@ -54,6 +54,11 @@ public static class PlcAddresses
     public const int OutputWord = 48;           // Word  PLC -> PC   DB10.DBW48  machine outputs (see IoNames)
     public const int RawForce = 50;             // Int   PLC -> PC   DB10.DBW50  load cell A/D value (div)
     public const int RawDiameter = 52;          // Int   PLC -> PC   DB10.DBW52  diameter sensor A/D value (div)
+
+    // Pellet standard values added from the old Configuration > Standards tab. TODO [TO CONFIRM] with the PLC program.
+    public const int SetAnalysisTime = 54;      // Real  PC -> PLC   DB10.DBD54  ms   "Analysis Time After Crush"
+    public const int SetMinTestSpeed = 58;      // Real  PC -> PLC   DB10.DBD58  mm/min
+    public const int SetMaxTestSpeed = 62;      // Real  PC -> PLC   DB10.DBD62  mm/min
 
     /// <summary>Input bits of DB10.DBW46 (bit 0 = first), as in the old "Inputs and Outputs" window.</summary>
     public static readonly string[] InputNames =

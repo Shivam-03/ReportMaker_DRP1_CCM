@@ -40,6 +40,18 @@ public sealed class TestParameters
     /// </summary>
     public bool ExcludeOutOfSizeRange { get; set; }
 
+    /// <summary>"Analysis Time After Crush" (ms) from the pellet standard, sent to the PLC.</summary>
+    public double AnalysisTimeMs { get; set; } = 700;
+
+    /// <summary>Allowed test speed range (mm/min) from the pellet standard, sent to the PLC.</summary>
+    public double MinTestSpeed { get; set; } = 10;
+    public double MaxTestSpeed { get; set; } = 70;
+
+    public bool UseIso4700 { get; set; }
+
+    /// <summary>Standard used, e.g. "Fired Pellet - ISO 4700:1996" (printed in the report).</summary>
+    public string StandardName { get; set; } = "";
+
     /// <summary>Show the compressive stress (MPa) calculated from load and diameter.</summary>
     public bool ShowCompressiveStress { get; set; } = true;
 

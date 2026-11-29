@@ -7,7 +7,8 @@ public sealed class TestHeader
     public const int MaxPellets = 200;
     public const int DefaultPellets = 100;
 
-    public static readonly string[] PelletTypes = ["Fired", "Green", "Other"];
+    /// <summary>As in the old software; each type has its own standard (Configuration > Standards).</summary>
+    public static readonly string[] PelletTypes = ["Fired", "Reduced"];
 
     /// <summary>e.g. "BSC #27 FINAL SAMPLE" (required).</summary>
     public string Identification { get; set; } = "";

@@ -28,6 +28,9 @@ public static class StrengthUnits
         _ => daN,
     };
 
+    /// <summary>Converts a force in <paramref name="unit"/> to daN.</summary>
+    public static double ToDaN(double value, string? unit) => value / FromDaN(1.0, unit);
+
     /// <summary>
     /// Copy of the record with strengths converted to the header unit. Parameters sent to the machine
     /// (Minimum / Maximum / Delta) stay in daN; frequency limits and histogram bins are read in the report unit.
@@ -49,6 +52,7 @@ public static class StrengthUnits
             CompanyName = record.CompanyName,
             CreatedBy = record.CreatedBy,
             Calibration = record.Calibration,
+            MachineSerialNumber = record.MachineSerialNumber,
         };
     }
 }

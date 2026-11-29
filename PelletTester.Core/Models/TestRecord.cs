@@ -35,6 +35,9 @@ public sealed class TestRecord
     /// <summary>Logged-in user who ran the test (audit trail / traceability).</summary>
     public string? CreatedBy { get; set; }
 
+    /// <summary>Machine serial number (Configuration > General).</summary>
+    public string? MachineSerialNumber { get; set; }
+
     /// <summary>Calibration status of the machine when the test was run.</summary>
     public CalibrationSnapshot? Calibration { get; set; }
 

@@ -145,7 +145,7 @@ internal sealed class MainForm : Form
         mView.DropDownItems.Add(new ToolStripMenuItem("&Alarms", null, (_, _) => _tabs.SelectedTab = _tabAlarms, Keys.F9));
 
         var mMachine = new ToolStripMenuItem("&Machine");
-        _miParameters = new ToolStripMenuItem("&Parameters...", null, (_, _) => ShowParameters());
+        _miParameters = new ToolStripMenuItem("Report &Parameters...", null, (_, _) => ShowParameters());
         mMachine.DropDownItems.Add(_miParameters);
         mMachine.DropDownItems.Add(new ToolStripMenuItem("&Reset Alarms", null, async (_, _) => await ResetAlarmsAsync()));
 
@@ -157,6 +157,7 @@ internal sealed class MainForm : Form
             f.ShowDialog(this);
         }));
         mDiag.DropDownItems.Add(new ToolStripMenuItem("&Calibration and Maintenance...", null, (_, _) => ShowMaintenance()));
+        mDiag.DropDownItems.Add(new ToolStripMenuItem("C&onfiguration...", null, async (_, _) => await ShowConfigurationAsync()));
         mDiag.DropDownItems.Add(new ToolStripMenuItem("&Test PLC connection...", null, (_, _) =>
         {
             using var f = new PlcTestForm(_settings.PlcIp, _settings.PlcRack, _settings.PlcSlot);
@@ -292,6 +293,7 @@ internal sealed class MainForm : Form
         var folders = AppServices.PrepareDataFolders(_settings);
         _services = AppServices.Create(_settings, folders);
         _services.Controller.AutoSavePdf = true;
+        ApplyConfiguration();
         _services.Controller.ChartImageProvider = record =>
             _settings.IncludeChartsInPdf ? ChartsPanel.RenderImages(record) : [];
 
@@ -528,7 +530,7 @@ internal sealed class MainForm : Form
         SaveSettings();
         try
         {
-            _services.Controller.NewTest(form.Header, _settings.Parameters);
+            _services.Controller.NewTest(form.Header, _settings.Configuration.BuildTestParameters(form.Header.PelletType, _settings.Parameters));
         }
         catch (Exception ex)
         {
@@ -687,6 +689,7 @@ internal sealed class MainForm : Form
         {
             _services.Store.Save(_shownRecord, path);
             _services.Audit.Write("Test saved", path);
+            if (ReferenceEquals(_shownRecord, _services.Controller.Current)) _services.Store.DeleteInProgress();
             _shownPath = path;
             _shownDirty = false;
             ShowReport();
@@ -832,25 +835,82 @@ internal sealed class MainForm : Form
     {
         if (!Require(Core.Security.Permission.EditParameters)) return;
         var ctrl = _services.Controller;
-        bool online = _services.Poller.IsOnline;
-        using var form = new ParametersForm(
-            _settings.Parameters,
-            online && !ctrl.IsBusy ? p => ctrl.WriteParametersAsync(_settings.LastNumberOfPellets, p) : null,
-            online ? () => ctrl.ReadPlcStatusAsync() : null);
+        using var form = new ParametersForm(_settings.Parameters);
         if (form.ShowDialog(this) != DialogResult.OK) return;
 
         var changes = DescribeChanges(_settings.Parameters, form.Parameters);
         _settings.Parameters = form.Parameters;
         SaveSettings();
-        if (changes.Length > 0) _services.Audit.Write("Parameters changed", changes);
+        if (changes.Length > 0) _services.Audit.Write("Report parameters changed", changes);
+        RefreshEnteredTest();
+    }
 
-        // A test entered but not started yet uses the new values.
+    /// <summary>A test entered but not started yet takes the new parameters / standard.</summary>
+    private void RefreshEnteredTest()
+    {
+        var ctrl = _services.Controller;
         if (ctrl.State == TestState.HeaderEntered && ctrl.Current is { } rec)
         {
-            ctrl.NewTest(rec.Header, _settings.Parameters);
+            ctrl.NewTest(rec.Header, _settings.Configuration.BuildTestParameters(rec.Header.PelletType, _settings.Parameters));
             _shownRecord = ctrl.Current;
             _live.ShowRecord(_shownRecord);
         }
+    }
+
+    /// <summary>Diagnostics > Configuration (General, Standards, Calibration, Parameters) like the old software.</summary>
+    private async Task ShowConfigurationAsync()
+    {
+        if (!Require(Core.Security.Permission.EditParameters)) return; // Supervisor: replaces the old diagnostics password
+        bool canEdit = AppSession.Can(Core.Security.Permission.EditParameters);
+        using var form = new ConfigurationForm(_settings, _services.Maintenance, canEdit);
+        if (form.ShowDialog(this) != DialogResult.OK) return;
+
+        bool folderChanged = !string.Equals(_settings.DataFolder.Trim(), form.DataFolder, StringComparison.OrdinalIgnoreCase);
+        if (folderChanged && _services.Controller.IsBusy)
+        {
+            MessageBox.Show(this, "The destination folder cannot be changed while a test is running.", "Configuration",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        var changes = DescribeChanges(_settings.Configuration, form.Configuration);
+        if (folderChanged) changes += (changes.Length > 0 ? "; " : "") + $"DataFolder: \"{_settings.DataFolder}\" -> \"{form.DataFolder}\"";
+        _settings.Configuration = form.Configuration;
+        _settings.DataFolder = form.DataFolder;
+        SaveSettings();
+        if (changes.Length > 0) _services.Audit.Write("Configuration changed", changes);
+
+        if (folderChanged)
+        {
+            AppLogging.Configure(AppServices.PrepareDataFolders(_settings).Logs);
+            await RestartServicesAsync();
+        }
+        else
+        {
+            ApplyConfiguration();
+        }
+        RefreshEnteredTest();
+        if (_shownRecord is not null && !_services.Controller.IsBusy) ShowReport();
+    }
+
+    /// <summary>Applies the machine configuration to the running services.</summary>
+    private void ApplyConfiguration()
+    {
+        var cfg = _settings.Configuration;
+        _services.Controller.AutoSaveTest = cfg.AutomaticSaving;
+        _services.Controller.AutoSavePdf = cfg.AutomaticSaving;
+        _services.Controller.MachineSerialNumber = cfg.MachineSerialNumber;
+        _services.Folders.SubFolders = cfg.SubFolders;
+
+        // "Days until New Calibration" drives the calibration reminders and the expired-calibration question.
+        foreach (var item in _services.Maintenance.Items.Where(i => i.Kind == Core.Maintenance.MaintenanceKind.Calibration
+                     && (i.Name == Core.Maintenance.MaintenanceStore.ForceCalibration || i.Name == Core.Maintenance.MaintenanceStore.DiameterCalibration)))
+        {
+            if (item.IntervalDays == cfg.DaysUntilNewCalibration) continue;
+            item.IntervalDays = cfg.DaysUntilNewCalibration;
+            _services.Maintenance.UpsertItem(item);
+        }
+        UpdateMaintenanceStatus();
     }
 
     private async void ShowSettings()

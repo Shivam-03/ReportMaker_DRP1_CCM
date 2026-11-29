@@ -11,7 +11,11 @@ Emirates Steel, DRP 1 Lab — CCS (Cold Crushing Strength) machine, PC software 
 | **New Crushing Pellets Test**: Identification, Sample, Client, Operator, Sample Date, Sample Time, Type, Pellets, Unit (daN / kgf / N) | Same fields; Client and Operator remember earlier entries; the unit converts all strengths in screen, report and Excel |
 | Report: TEST DATA, Test Parameters (Minimum, Maximum, Delta, Nabla), Measured Values `301 (10.42 0.38)`, TEST STATISTICS (Number of tested pellets, Size Range, Crushing Strength (mean), Standard Deviation, Test Speed, Minimum / Maximum Value), ACCUMULATED FREQUENCY | Same layout and wording, plus histogram, average diameter / deformation, compressive stress, calibration dates, user |
 | Menu **Show**: Crushing Strength, Initial Diameter, Strength Graph, Diameter Graph | Show menu: Report, Strength / Diameter Graphs (4 charts), History and Trends |
-| Menu **Diagnostics**: Inputs and Outputs, Calibration, Manual Control, Configuration | Inputs and Outputs (live, read-only), Calibration and Maintenance, PLC connection test; configuration under Tools > Settings |
+| Menu **Diagnostics**: Inputs and Outputs, Calibration, Manual Control, Configuration | Inputs and Outputs (live, read-only), Calibration and Maintenance, **Configuration**, PLC connection test |
+| **Configuration > General**: password to access Diagnostics, serial port, Days until New Calibration, Serial Number, Destination Folder, Automatic Saving, Sub-Folders (None / Year / Year and Month / Year, Month and Day) | Same, except: access by user role (Supervisor) instead of one shared password; PLC address instead of serial port |
+| **Configuration > Standards**: Fired Pellet and Reduced Pellet, each with Use ISO4700:1996, Minimum / Maximum Value, Time After Peak Detection, Drop After Peak Detection, Min / Max Pellet Diameter, Min / Max Test Speed, Analysis Time After Crush | Same two standards (plus a test-speed set point). The standard of the pellet type chosen in New Test is sent to the PLC at Start. Report "Delta" = Drop After Peak, "Nabla" = Time After Peak, Size Range = pellet diameter limits |
+| **Configuration > Calibration**: reference force, smaller / bigger reference diameter, automatic calibrator, unit kgf / daN / N | Same values and unit (the unit also applies to the Standards); the serial calibrator is not used with the PLC |
+| **Configuration > Parameters**: strength tare and factor, diameter factors A / B, last calibration dates | Same fields (kept as calibration record, scaling is done in the PLC — to confirm); dates come from Calibration and Maintenance |
 | "Calibration date expired. Are you sure you want to continue the test?" | Same question at Start; the answer is written in the audit trail and the report shows "(EXPIRED)" |
 | Status bar "Waiting for Command", date, time | Status bar: PLC online/offline, machine state, alarms, maintenance status, user, clock |
 
@@ -49,7 +53,7 @@ Standard or useful for modern CCS testers (ISO 4700 / ASTM E382 practice). Not i
 
 ## 4. Open points to confirm with the lab
 
-- Meaning of Minimum Value / Maximum Value / Delta / Nabla and the final PLC program setpoints.
+- How the PLC uses the standard values (peak detection with Drop / Time After Peak, analysis time, speed range) and who owns the calibration factors (PLC or PC).
 - Compressive-stress formula and unit (Hiramatsu σ = 2.8 F / (π d²) in MPa proposed).
 - Size range 10.00–16.00 mm (from the old report) and whether out-of-range pellets are excluded.
 - LIMS product, import folder or web-service URL, field mapping, test / method codes.

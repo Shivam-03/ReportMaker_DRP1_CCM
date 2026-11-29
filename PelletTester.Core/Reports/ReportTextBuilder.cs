@@ -70,6 +70,10 @@ public static class ReportTextBuilder
         Field(sb, null, Param("Maximum Value:", p.MaximumValue, "daN", c));
         Field(sb, null, Param("Delta:", p.Delta, "daN", c));
         Field(sb, null, Param("Nabla:", p.Nabla, "ms", c));
+        if (!string.IsNullOrWhiteSpace(p.StandardName))
+            Field(sb, "Standard", p.StandardName);
+        if (!string.IsNullOrWhiteSpace(record.MachineSerialNumber))
+            Field(sb, "Machine Serial Number", record.MachineSerialNumber!);
         if (record.Calibration is { } cal)
         {
             Field(sb, "Last Calibration", $"Force {FormatDay(cal.ForceCalibrated, c)}, Diameter {FormatDay(cal.DiameterCalibrated, c)}"
@@ -188,7 +192,7 @@ public static class ReportTextBuilder
             : label.PadRight(LabelWidth) + ": " + value);
 
     private static string Param(string label, double value, string unit, CultureInfo c) =>
-        label.PadRight(ParamLabelWidth) + value.ToString("0.##", c).PadLeft(5) + " " + unit;
+        label.PadRight(ParamLabelWidth) + Math.Round(value, MidpointRounding.AwayFromZero).ToString("0", c).PadLeft(5) + " " + unit;
 
     private static string FreqRow(IEnumerable<string> cells) =>
         string.Join("  ", cells.Select(x => x.PadLeft(FreqColumnWidth)));

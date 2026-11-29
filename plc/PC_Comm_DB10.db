@@ -1,4 +1,4 @@
-// PelletTester - DB10 "PC_Comm" (64 bytes, NOT optimized).
+// PelletTester - DB10 "PC_Comm" (72 bytes, NOT optimized).
 // After generating the block: Properties > General > Number = 10, and check that the Offset column
 // matches the comments below (byte.bit).
 DATA_BLOCK "PC_Comm"
@@ -43,7 +43,10 @@ NON_RETAIN
                                    //      4 SVSC, 5 SVARC, 6 SVB, 7 Alarm
       Raw_Force : Int;             // 50   PLC -> PC  load cell A/D value (div)
       Raw_Diameter : Int;          // 52   PLC -> PC  diameter sensor A/D value (div)
-      Spare : Array[54..63] of Byte;  // 54..63 reserved
+      Set_AnalysisTime_ms : Real;  // 54   PC -> PLC  "Analysis Time After Crush" (pellet standard)
+      Set_MinTestSpeed_mm_min : Real; // 58 PC -> PLC  minimum test speed (pellet standard)
+      Set_MaxTestSpeed_mm_min : Real; // 62 PC -> PLC  maximum test speed (pellet standard)
+      Spare : Array[66..71] of Byte;  // 66..71 reserved
    END_STRUCT;
 
 
@@ -54,5 +57,8 @@ BEGIN
    Set_Delta_daN := 78.0;
    Set_Nabla_ms := 500.0;
    Set_Speed_mm_s := 0.25;
+   Set_AnalysisTime_ms := 700.0;
+   Set_MinTestSpeed_mm_min := 10.0;
+   Set_MaxTestSpeed_mm_min := 70.0;
 
 END_DATA_BLOCK

@@ -42,6 +42,13 @@ public static class PlcServiceExtensions
         S7Codec.SetReal(block, PlcAddresses.SetNabla - PlcAddresses.SetMinForce, (float)p.Nabla);
         S7Codec.SetReal(block, PlcAddresses.SetSpeed - PlcAddresses.SetMinForce, (float)p.Speed);
         await plc.WriteBytesAsync(PlcAddresses.Db10, PlcAddresses.SetMinForce, block, ct).ConfigureAwait(false);
+
+        // Analysis time and speed range (bytes 54..65; bytes 46..53 belong to the PLC).
+        var block2 = new byte[PlcAddresses.SetMaxTestSpeed + 4 - PlcAddresses.SetAnalysisTime];
+        S7Codec.SetReal(block2, PlcAddresses.SetAnalysisTime - PlcAddresses.SetAnalysisTime, (float)p.AnalysisTimeMs);
+        S7Codec.SetReal(block2, PlcAddresses.SetMinTestSpeed - PlcAddresses.SetAnalysisTime, (float)p.MinTestSpeed);
+        S7Codec.SetReal(block2, PlcAddresses.SetMaxTestSpeed - PlcAddresses.SetAnalysisTime, (float)p.MaxTestSpeed);
+        await plc.WriteBytesAsync(PlcAddresses.Db10, PlcAddresses.SetAnalysisTime, block2, ct).ConfigureAwait(false);
     }
 
     /// <summary>Reads pellets <paramref name="firstPellet"/>..<paramref name="lastPellet"/> (1-based, inclusive) from DB11 in one block read.</summary>

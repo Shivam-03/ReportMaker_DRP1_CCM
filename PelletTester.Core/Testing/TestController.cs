@@ -65,6 +65,12 @@ public sealed class TestController : IDisposable
     /// <summary>Second line of the report title.</summary>
     public string CompanyName { get; set; } = ReportOptions.DefaultCompanyLine;
 
+    /// <summary>Save the .ccm automatically at the end of the test (Configuration > General > Automatic Saving).</summary>
+    public bool AutoSaveTest { get; set; } = true;
+
+    /// <summary>Machine serial number copied into every test.</summary>
+    public string? MachineSerialNumber { get; set; }
+
     /// <summary>Automatic PDF copy at the end of each test (contract item 5b).</summary>
     public bool AutoSavePdf { get; set; } = true;
 
@@ -101,6 +107,7 @@ public sealed class TestController : IDisposable
             Header = header.Clone(),
             Parameters = parameters.Clone(),
             CompanyName = CompanyName,
+            MachineSerialNumber = string.IsNullOrWhiteSpace(MachineSerialNumber) ? null : MachineSerialNumber,
             Status = TestStatus.InProgress,
         };
         SetState(TestState.HeaderEntered);
@@ -233,7 +240,7 @@ public sealed class TestController : IDisposable
         record.Status = TestStatus.Aborted;
         record.AbortReason = "Recovered after program restart";
         record.EndTime ??= DateTime.Now;
-        var info = SaveFinished(record);
+        var info = SaveFinished(record, force: true);
         Current = record;
         SetState(TestState.Aborted);
         return info;
@@ -360,9 +367,14 @@ public sealed class TestController : IDisposable
     }
 
     /// <summary>Auto-save .ccm + PDF copy, then remove the crash-recovery file.</summary>
-    private TestFinishedInfo SaveFinished(TestRecord record)
+    private TestFinishedInfo SaveFinished(TestRecord record, bool force = false)
     {
         string? ccm = null, pdf = null, error = null;
+        if (!AutoSaveTest && !force)
+        {
+            // Automatic saving off: the operator saves manually; the recovery file is kept until then.
+            return new TestFinishedInfo(record, null, null, null);
+        }
         try
         {
             ccm = _store.DefaultPathFor(record);

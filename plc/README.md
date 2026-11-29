@@ -6,7 +6,7 @@ Source files to create the PC communication blocks in TIA Portal (S7-1200), exac
 | File | Block | Size |
 |---|---|---|
 | `UDT_Pellet.udt` | PLC data type `UDT_Pellet` | 12 bytes |
-| `PC_Comm_DB10.db` | DB10 `PC_Comm` (commands, status, live values, setpoints) | 64 bytes |
+| `PC_Comm_DB10.db` | DB10 `PC_Comm` (commands, status, live values, setpoints, diagnostics) | 72 bytes |
 | `Results_DB11.db` | DB11 `Results` (Array[1..200] of UDT_Pellet) | 2400 bytes |
 
 ## Import
@@ -16,7 +16,7 @@ Source files to create the PC communication blocks in TIA Portal (S7-1200), exac
 3. Open each DB → **Properties → General → Number**: set **10** for `PC_Comm` and **11** for `Results`.
 4. Check **Properties → Attributes → "Optimized block access" is NOT ticked** (the files already set this).
 5. Open DB10 and check the **Offset** column: `Sts_Ready` = 1.0, `PLC_Heartbeat` = 2.0, `Act_Force_daN` = 10.0,
-   `AlarmWord1` = 22.0, `Set_MinForce_daN` = 26.0, `Set_Speed_mm_s` = 42.0, `InputWord` = 46.0, `Raw_Diameter` = 52.0.
+   `AlarmWord1` = 22.0, `Set_MinForce_daN` = 26.0, `Set_Speed_mm_s` = 42.0, `InputWord` = 46.0, `Raw_Diameter` = 52.0, `Set_AnalysisTime_ms` = 54.0, `Set_MaxTestSpeed_mm_min` = 62.0.
 6. Compile and download (with "Permit access with PUT/GET" ticked in the CPU properties).
 
 Then run **Help → Test PLC connection** in PelletTester.
@@ -40,6 +40,9 @@ Then run **Help → Test PLC connection** in PelletTester.
 - **End**: after `Set_PelletsToTest` pellets: `Sts_Running := FALSE`, `Sts_Complete := TRUE`.
 - **Abort**: `Sts_Running := FALSE`, `Sts_Aborted := TRUE`.
 - **Live values**: copy force, position and pressure into `Act_Force_daN`, `Act_Position_mm`, `Act_Pressure_bar` every cycle.
+- **Pellet standard** (Configuration > Standards in PelletTester, per pellet type Fired / Reduced): written at every Start —
+  `Set_MinForce_daN` = Minimum Value, `Set_MaxForce_daN` = Maximum Value, `Set_Delta_daN` = Drop After Peak Detection,
+  `Set_Nabla_ms` = Time After Peak Detection, `Set_Speed_mm_s` = test speed, plus analysis time and test speed range.
 - **Diagnostics**: copy the machine inputs / outputs into `InputWord` / `OutputWord` (bit list in the DB comments) and the raw
   A/D values into `Raw_Force` / `Raw_Diameter` (shown in PelletTester under Diagnostics > Inputs and Outputs).
 - **Alarms**: alarm bits in `AlarmWord1` / `AlarmWord2` as listed in `alarms.json`.
