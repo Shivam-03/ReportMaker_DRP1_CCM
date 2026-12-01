@@ -47,7 +47,7 @@ internal sealed class MainForm : Form
     private readonly ToolStripStatusLabel _stsMaint = new() { AutoSize = true, BorderSides = ToolStripStatusLabelBorderSides.Left, IsLink = true };
 
     private ToolStripButton _tbNew = null!, _tbOpen = null!, _tbSave = null!, _tbPrint = null!, _tbStart = null!, _tbStop = null!, _tbReset = null!;
-    private ToolStripMenuItem _miSimIndicator = null!, _miSimulation = null!, _miSave = null!, _miSaveAs = null!, _miCsv = null!, _miPdf = null!, _miPrint = null!, _miPreview = null!;
+    private ToolStripMenuItem _miSave = null!, _miSaveAs = null!, _miCsv = null!, _miPdf = null!, _miPrint = null!, _miPreview = null!;
     private ToolStripMenuItem _miExcel = null!, _miLims = null!, _miParameters = null!, _miSettings = null!, _miUsers = null!, _miAudit = null!, _miBackup = null!, _miRestore = null!;
 
     // Automatic log-off and backup
@@ -196,12 +196,6 @@ internal sealed class MainForm : Form
         }));
         mTools.DropDownItems.Add(new ToolStripMenuItem("&Log off / switch user", null, (_, _) => LogOff("Log off")));
         mTools.DropDownItems.Add(new ToolStripSeparator());
-        _miSimIndicator = new ToolStripMenuItem("Simulation mode: OFF") { Enabled = false };
-        mTools.DropDownItems.Add(_miSimIndicator);
-        _miSimulation = new ToolStripMenuItem("Simulator");
-        _miSimulation.DropDownOpening += (_, _) => BuildSimulationMenu();
-        _miSimulation.DropDownItems.Add("(empty)");
-        mTools.DropDownItems.Add(_miSimulation);
         mTools.DropDownItems.Add(new ToolStripSeparator());
         mTools.DropDownItems.Add(new ToolStripMenuItem("Open &data folder", null, (_, _) => OpenFolder(_services.Folders.Root)));
 
@@ -314,9 +308,7 @@ internal sealed class MainForm : Form
         ctrl.PelletsReceived += (_, pellets) => this.Ui(() => _live.AddPellets(pellets));
         ctrl.TestFinished += (_, info) => this.Ui(() => OnTestFinished(info));
 
-        Text = AppTitle + (_settings.SimulationMode ? "   [SIMULATION]" : "");
-        _miSimIndicator.Text = "Simulation mode: " + (_settings.SimulationMode ? "ON" : "OFF");
-        _miSimulation.Visible = _settings.SimulationMode;
+        Text = AppTitle;
         _stsFolder.Text = "Data: " + folders.Root;
         _stsFile.ToolTipText = "Data folder: " + folders.Root;
         _stsUser.Text = "User: " + AppSession.UserName + (AppSession.User is { } u ? $" ({u.Role})" : "");
@@ -356,7 +348,7 @@ internal sealed class MainForm : Form
         switch (state)
         {
             case PlcConnectionState.Online:
-                _stsPlc.Text = _services.Plc.IsSimulation ? "Simulator Online" : $"PLC Online {_services.Plc.Description}";
+                _stsPlc.Text = $"PLC Online {_services.Plc.Description}";
                 _stsPlc.BackColor = UiTheme.Green;
                 break;
             case PlcConnectionState.Connecting:
@@ -550,56 +542,67 @@ internal sealed class MainForm : Form
         _tabs.SelectedTab = _tabLive;
         UpdateCommands();
 
-        // One pulse to the PLC ("Start_Test" %M4.2) so the machine starts working.
-        await SendStartPulseAsync();
+        // Number of pellets to "Pellet_Target_N" (%MW122), then one pulse on "Start_Test" (%M4.2).
+        await SendNewTestToPlcAsync(form.Header.NumberOfPellets);
     }
 
     private bool _pulseRunning;
 
     /// <summary>
-    /// Sends the start pulse once (TRUE, wait, FALSE). Uses its own short S7 connection, so it works even when the
-    /// PLC program has no DB10 communication block yet; in simulation mode the simulator is used.
+    /// New Test confirmed: writes the Number of Pellets to the PLC (Pellet_Target_N %MW122) and then sends the start pulse
+    /// once (Start_Test %M4.2: TRUE, wait, FALSE). Uses its own short S7 connection, so it works even when the PLC program
+    /// has no DB10 communication block.
     /// </summary>
-    private async Task SendStartPulseAsync()
+    private async Task SendNewTestToPlcAsync(int pellets)
     {
-        if (!_settings.StartPulseEnabled || _pulseRunning) return;
-        if (!PlcBitAddress.TryParse(_settings.StartPulseAddress, out var address))
+        if (_pulseRunning) return;
+        PlcWordAddress? target = null;
+        PlcBitAddress? pulse = null;
+        if (_settings.PelletTargetEnabled && !PlcWordAddress.TryParse(_settings.PelletTargetAddress, out target))
         {
-            MessageBox.Show(this, $"Start pulse address \"{_settings.StartPulseAddress}\" is not valid (Tools > Settings).", "Start pulse",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, $"Number of pellets address \"{_settings.PelletTargetAddress}\" is not valid (Tools > Settings).",
+                "New Test", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
+        if (_settings.StartPulseEnabled && !PlcBitAddress.TryParse(_settings.StartPulseAddress, out pulse))
+        {
+            MessageBox.Show(this, $"Start pulse address \"{_settings.StartPulseAddress}\" is not valid (Tools > Settings).",
+                "New Test", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        if (target is null && pulse is null) return;
 
         _pulseRunning = true;
         _tbNew.Enabled = false;
         var width = TimeSpan.FromMilliseconds(Math.Clamp(_settings.StartPulseMs, 50, 10_000));
-        _stsFile.Text = $"Sending start pulse {address}...";
+        var what = string.Join(" + ", new[]
+        {
+            target is null ? null : $"{pellets} pellets -> {target}",
+            pulse is null ? null : $"pulse {pulse} ({width.TotalMilliseconds:0} ms)",
+        }.Where(x => x is not null));
+        _stsFile.Text = "Sending to PLC: " + what + "...";
+        UseWaitCursor = true;
         try
         {
-            if (_services.Plc.IsSimulation)
-            {
-                await PlcPulse.SendAsync(_services.Plc, address!, width);
-            }
-            else
-            {
-                using var plc = new S7PlcService(_settings.PlcIp, _settings.PlcRack, _settings.PlcSlot);
-                await plc.ConnectAsync(CancellationToken.None);
-                await PlcPulse.SendAsync(plc, address!, width);
-            }
-            _services.Audit.Write("Start pulse sent", $"{address} for {width.TotalMilliseconds:0} ms");
-            _stsFile.Text = $"Start pulse sent ({address})";
+            using var plc = new S7PlcService(_settings.PlcIp, _settings.PlcRack, _settings.PlcSlot);
+            await plc.ConnectAsync(CancellationToken.None);
+            await PlcPulse.SendNewTestAsync(plc, target, pellets, pulse, width);
+            _services.Audit.Write("New test sent to PLC", what);
+            _stsFile.Text = "Sent to PLC: " + what;
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Start pulse {Address} failed", address);
-            _services.Audit.Write("Start pulse failed", $"{address}: {ex.Message}");
-            _stsFile.Text = "Start pulse FAILED";
-            MessageBox.Show(this, $"The start pulse could not be sent to the PLC ({address}):" + Environment.NewLine + ex.Message +
-                Environment.NewLine + Environment.NewLine + "Check the PLC connection (Diagnostics > Test PLC connection).",
-                "Start pulse", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Log.Error(ex, "Sending new test to PLC failed ({What})", what);
+            _services.Audit.Write("New test to PLC FAILED", $"{what}: {ex.Message}");
+            _stsFile.Text = "Sending to PLC FAILED";
+            MessageBox.Show(this, $"The new test could not be sent to the PLC {_settings.PlcIp}:" + Environment.NewLine +
+                what + Environment.NewLine + Environment.NewLine + ex.Message + Environment.NewLine + Environment.NewLine +
+                "Check the PLC connection (Diagnostics > Test PLC connection), then repeat Test > New Test.",
+                "New Test", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
+            UseWaitCursor = false;
             _pulseRunning = false;
             UpdateCommands();
         }
@@ -975,9 +978,7 @@ internal sealed class MainForm : Form
 
         var old = _settings;
         var updated = form.Settings;
-        bool restart = old.SimulationMode != updated.SimulationMode
-                       || old.SimulationFast != updated.SimulationFast
-                       || old.PlcIp != updated.PlcIp
+        bool restart = old.PlcIp != updated.PlcIp
                        || old.PlcRack != updated.PlcRack
                        || old.PlcSlot != updated.PlcSlot
                        || old.PollIntervalMs != updated.PollIntervalMs
@@ -985,7 +986,7 @@ internal sealed class MainForm : Form
 
         if (restart && _services.Controller.IsBusy)
         {
-            MessageBox.Show(this, "PLC, simulation and folder changes cannot be applied while a test is running." +
+            MessageBox.Show(this, "PLC and folder changes cannot be applied while a test is running." +
                 Environment.NewLine + "Stop the test first.", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
@@ -1015,37 +1016,6 @@ internal sealed class MainForm : Form
             MessageBox.Show(this, "Settings could not be saved: " + ex.Message + Environment.NewLine +
                 "Check write access to " + _settingsStore.Path, "Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
-    }
-
-    private void BuildSimulationMenu()
-    {
-        _miSimulation.DropDownItems.Clear();
-        var sim = _services.Simulator;
-        if (sim is null)
-        {
-            _miSimulation.DropDownItems.Add(new ToolStripMenuItem("(simulation mode is off)") { Enabled = false });
-            return;
-        }
-
-        var inject = new ToolStripMenuItem("Inject test alarm");
-        foreach (var def in _services.Alarms.Definitions.OrderBy(d => d.Bit))
-        {
-            var d = def;
-            inject.DropDownItems.Add(new ToolStripMenuItem($"{d.Code}  {d.Text} ({d.Severity})", null, (_, _) => sim.InjectAlarm(d.Bit)));
-        }
-        _miSimulation.DropDownItems.Add(inject);
-        _miSimulation.DropDownItems.Add(new ToolStripMenuItem("Simulate communication loss", null, (_, _) =>
-            sim.SimulateCommunicationFailure = !sim.SimulateCommunicationFailure)
-        {
-            Checked = sim.SimulateCommunicationFailure,
-        });
-        _miSimulation.DropDownItems.Add(new ToolStripMenuItem("Fast pellets (0.1 s)", null, (_, _) =>
-            sim.PelletIntervalSeconds = sim.PelletIntervalSeconds <= SimulatedPlcService.FastPelletInterval
-                ? SimulatedPlcService.NormalPelletInterval
-                : SimulatedPlcService.FastPelletInterval)
-        {
-            Checked = sim.PelletIntervalSeconds <= SimulatedPlcService.FastPelletInterval,
-        });
     }
 
     private void ShowPlcChecklist()

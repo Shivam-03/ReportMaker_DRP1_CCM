@@ -35,7 +35,7 @@ The PLC must allow PUT/GET access and DB10 / DB11 must be **non-optimized** — 
 3. *Tools → Settings…* (Administrator):
    - PLC IP / rack 0 / slot 1
    - data folder, header line for the report, auto print, charts in PDF
-   - *Simulation mode* lets you try the program without the machine (title bar shows **[SIMULATION]**).
+   - *New Test → PLC*: Number of pellets address (%MW122) and start pulse address (%M4.2) / length.
    - LIMS import folder / URL, backup folder (a network share is recommended), auto log-off.
 4. *Diagnostics → Calibration and Maintenance*: enter the last calibration dates (otherwise Start warns
    "Calibration date expired").

@@ -57,8 +57,74 @@ public sealed partial record PlcBitAddress(int Db, int Byte, int Bit)
     private static partial Regex DbRegex();
 }
 
+/// <summary>A PLC word (Int): merker "%MW122" or data block word "DB10.DBW6".</summary>
+public sealed partial record PlcWordAddress(int Db, int Byte)
+{
+    public bool IsMemory => Db == PlcAddresses.MemoryArea;
+
+    public static PlcWordAddress Parse(string text) =>
+        TryParse(text, out var a) ? a! : throw new FormatException($"\"{text}\" is not a PLC word address. Use e.g. %MW122 or DB10.DBW6.");
+
+    public static bool TryParse(string? text, out PlcWordAddress? address)
+    {
+        address = null;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var t = text.Trim().TrimStart('%').ToUpperInvariant().Replace(" ", "");
+        var m = MemoryWordRegex().Match(t);
+        if (m.Success)
+        {
+            int b = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+            if (b > 65534) return false;
+            address = new PlcWordAddress(PlcAddresses.MemoryArea, b);
+            return true;
+        }
+        var d = DbWordRegex().Match(t);
+        if (d.Success)
+        {
+            int db = int.Parse(d.Groups[1].Value, CultureInfo.InvariantCulture);
+            int b = int.Parse(d.Groups[2].Value, CultureInfo.InvariantCulture);
+            if (db < 1 || b > 65534) return false;
+            address = new PlcWordAddress(db, b);
+            return true;
+        }
+        return false;
+    }
+
+    public override string ToString() => IsMemory ? $"%MW{Byte}" : $"DB{Db}.DBW{Byte}";
+
+    [GeneratedRegex(@"^MW(\d+)$")]
+    private static partial Regex MemoryWordRegex();
+
+    [GeneratedRegex(@"^DB(\d+)\.DBW(\d+)$")]
+    private static partial Regex DbWordRegex();
+}
+
 public static class PlcPulse
 {
+    /// <summary>Writes an Int (S7 "Int", big-endian) to a word address and reads it back to check it.</summary>
+    public static async Task WriteIntAsync(IPlcService plc, PlcWordAddress address, short value, CancellationToken ct = default)
+    {
+        await plc.WriteBytesAsync(address.Db, address.Byte, S7Codec.Int(value), ct).ConfigureAwait(false);
+        var back = await plc.ReadBytesAsync(address.Db, address.Byte, 2, ct).ConfigureAwait(false);
+        short read = S7Codec.GetInt(back, 0);
+        if (read != value)
+            throw new IOException($"{address} reads {read} after writing {value} - is the PLC overwriting it?");
+    }
+
+    /// <summary>
+    /// New Test confirmed: first the number of pellets to <paramref name="pelletTarget"/> (e.g. Pellet_Target_N %MW122),
+    /// then one start pulse on <paramref name="startPulse"/> (e.g. Start_Test %M4.2). Either may be null (switched off).
+    /// </summary>
+    public static async Task SendNewTestAsync(IPlcService plc, PlcWordAddress? pelletTarget, int pellets,
+        PlcBitAddress? startPulse, TimeSpan pulseWidth, CancellationToken ct = default)
+    {
+        if (pellets is < 1 or > short.MaxValue) throw new ArgumentOutOfRangeException(nameof(pellets));
+        if (pelletTarget is not null)
+            await WriteIntAsync(plc, pelletTarget, (short)pellets, ct).ConfigureAwait(false);
+        if (startPulse is not null)
+            await SendAsync(plc, startPulse, pulseWidth, ct).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Sends one pulse: writes the bit TRUE, waits <paramref name="width"/>, writes it FALSE again.
     /// The bit is reset even if the wait is cancelled.

@@ -60,8 +60,6 @@ internal sealed class AppServices : IAsyncDisposable
     public LimsExporter Lims { get; }
     public BackupService Backup { get; }
 
-    public SimulatedPlcService? Simulator => Plc as SimulatedPlcService;
-
     /// <summary>Creates the data folders; falls back to the default folder if the configured one cannot be created.</summary>
     public static DataFolders PrepareDataFolders(AppSettings settings)
     {
@@ -84,9 +82,7 @@ internal sealed class AppServices : IAsyncDisposable
 
     public static AppServices Create(AppSettings settings, DataFolders folders)
     {
-        IPlcService plc = settings.SimulationMode
-            ? new SimulatedPlcService(settings.SimulationFast ? SimulatedPlcService.FastPelletInterval : SimulatedPlcService.NormalPelletInterval)
-            : new S7PlcService(settings.PlcIp, settings.PlcRack, settings.PlcSlot);
+        IPlcService plc = new S7PlcService(settings.PlcIp, settings.PlcRack, settings.PlcSlot);
 
         var poller = new PlcPoller(plc)
         {
@@ -105,7 +101,7 @@ internal sealed class AppServices : IAsyncDisposable
             CompanyName = settings.CompanyName,
         };
 
-        Log.Information("Services created: {Mode} {Plc}", settings.SimulationMode ? "SIMULATION" : "PLC", plc.Description);
+        Log.Information("Services created: PLC {Plc}", plc.Description);
         return new AppServices(settings, folders, plc, poller, alarms, store, controller);
     }
 

@@ -7,6 +7,7 @@ namespace PelletTester.Core.Plc;
 /// Fake CCM machine for development and demos (spec 5.5). It keeps a memory image of DB10 and DB11
 /// and behaves like the PLC program, so the PC side runs exactly the same code as with the real PLC.
 /// </summary>
+/// <remarks>Used by the unit tests only; the program always talks to the real PLC.</remarks>
 public sealed class SimulatedPlcService : IPlcService
 {
     public const double NormalPelletInterval = 1.5;

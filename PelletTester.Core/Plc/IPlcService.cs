@@ -2,7 +2,7 @@ namespace PelletTester.Core.Plc;
 
 /// <summary>
 /// Low-level access to the PLC data blocks. Implemented by <see cref="S7PlcService"/> (real S7-1200)
-/// and <see cref="SimulatedPlcService"/> (fake machine). All other PLC access is built on top of this
+/// and <see cref="SimulatedPlcService"/> (fake machine, used by the unit tests only). All other PLC access is built on top of this
 /// in <see cref="PlcServiceExtensions"/>. Implementations must be safe to call from several threads.
 /// </summary>
 public interface IPlcService : IDisposable

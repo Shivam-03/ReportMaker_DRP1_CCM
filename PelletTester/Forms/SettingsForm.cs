@@ -4,20 +4,21 @@ using PelletTester.Core.Storage;
 
 namespace PelletTester.Forms;
 
-/// <summary>PLC connection, simulation, reports, LIMS, backup and security settings (Administrator).</summary>
+/// <summary>PLC connection, reports, LIMS, backup and security settings (Administrator).</summary>
 internal sealed class SettingsForm : DialogBase
 {
     private readonly AppSettings _settings;
     private readonly TextBox _ip;
     private readonly NumericUpDown _rack, _slot, _poll;
-    private readonly CheckBox _simulation, _simFast, _autoPrint, _charts;
+    private readonly CheckBox _autoPrint, _charts;
     private readonly TextBox _company;
     private readonly CheckBox _limsEnabled, _limsCompletedOnly;
     private readonly TextBox _limsFolder, _limsUrl, _limsInstrument, _limsMethod;
     private readonly ComboBox _limsFormat;
     private readonly TextBox _backupFolder;
     private readonly NumericUpDown _backupHours, _backupKeep, _warnDays, _logoff;
-    private readonly CheckBox _pulseEnabled;
+    private readonly CheckBox _pulseEnabled, _targetEnabled;
+    private readonly TextBox _targetAddress;
     private readonly TextBox _pulseAddress;
     private readonly NumericUpDown _pulseMs;
 
@@ -31,14 +32,13 @@ internal sealed class SettingsForm : DialogBase
         _slot = AddRow("Slot", Number(0, 31, 0, _settings.PlcSlot));
         _poll = AddRow("Poll interval (ms)", Number(50, 2000, 0, _settings.PollIntervalMs, 50));
 
-        AddSection("Start pulse (PLC tag Start_Test)");
+        AddSection("New Test -> PLC (tags Pellet_Target_N and Start_Test)");
+        _targetEnabled = AddRow("Number of pellets", new CheckBox { Text = "Write the Number of Pellets to the PLC", Checked = _settings.PelletTargetEnabled });
+        _targetAddress = AddRow("Number of pellets address", new TextBox { Text = _settings.PelletTargetAddress, PlaceholderText = "%MW122" });
         _pulseEnabled = AddRow("Pulse at New Test", new CheckBox { Text = "Send one pulse when New Test is confirmed", Checked = _settings.StartPulseEnabled });
         _pulseAddress = AddRow("Pulse address", new TextBox { Text = _settings.StartPulseAddress, PlaceholderText = "%M4.2" });
         _pulseMs = AddRow("Pulse length (ms)", Number(50, 10000, 0, _settings.StartPulseMs, 50));
 
-        AddSection("Simulation");
-        _simulation = AddRow("Simulation mode", new CheckBox { Text = "Use simulated machine (no PLC)", Checked = _settings.SimulationMode });
-        _simFast = AddRow("Simulation speed", new CheckBox { Text = "Fast (0.1 s per pellet)", Checked = _settings.SimulationFast });
 
         AddSection("Reports (data folder: Diagnostics > Configuration > General)");
         _company = AddRow("Report header line", new TextBox { Text = _settings.CompanyName, MaxLength = 90 });
@@ -85,6 +85,12 @@ internal sealed class SettingsForm : DialogBase
             return false;
         }
 
+        if (!Core.Plc.PlcWordAddress.TryParse(_targetAddress.Text, out var target))
+        {
+            Error("Number of pellets address: use a merker word like %MW122 or a data block word like DB10.DBW6.");
+            return false;
+        }
+
         var limsUrl = _limsUrl.Text.Trim();
         if (limsUrl.Length > 0 && !(Uri.TryCreate(limsUrl, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)))
         {
@@ -101,11 +107,11 @@ internal sealed class SettingsForm : DialogBase
         _settings.PlcRack = (short)_rack.Value;
         _settings.PlcSlot = (short)_slot.Value;
         _settings.PollIntervalMs = (int)_poll.Value;
-        _settings.SimulationMode = _simulation.Checked;
-        _settings.SimulationFast = _simFast.Checked;
         _settings.CompanyName = string.IsNullOrWhiteSpace(_company.Text) ? Core.Reports.ReportOptions.DefaultCompanyLine : _company.Text.Trim();
         _settings.AutoPrint = _autoPrint.Checked;
         _settings.IncludeChartsInPdf = _charts.Checked;
+        _settings.PelletTargetEnabled = _targetEnabled.Checked;
+        _settings.PelletTargetAddress = target!.ToString();
         _settings.StartPulseEnabled = _pulseEnabled.Checked;
         _settings.StartPulseAddress = pulse!.ToString();
         _settings.StartPulseMs = (int)_pulseMs.Value;

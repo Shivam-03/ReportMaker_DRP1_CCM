@@ -16,10 +16,6 @@ public sealed class AppSettings
     public short PlcSlot { get; set; } = 1;
     public int PollIntervalMs { get; set; } = 200;
 
-    // ---- Simulation
-    public bool SimulationMode { get; set; }
-    public bool SimulationFast { get; set; }
-
     // ---- Folders / output
     /// <summary>Empty = default (D:\CCM_Data, or C:\CCM_Data if D: is missing).</summary>
     public string DataFolder { get; set; } = "";
@@ -36,6 +32,13 @@ public sealed class AppSettings
 
     /// <summary>How long the bit stays TRUE (ms). Must be longer than the PLC scan time.</summary>
     public int StartPulseMs { get; set; } = 500;
+
+    // ---- Number of pellets (PLC tag "Pellet_Target_N" %MW122)
+    /// <summary>Write the Number of Pellets of New Test to the PLC before the start pulse.</summary>
+    public bool PelletTargetEnabled { get; set; } = true;
+
+    /// <summary>PLC Int for the number of pellets, e.g. %MW122 or DB10.DBW6.</summary>
+    public string PelletTargetAddress { get; set; } = Plc.PlcAddresses.PelletTargetWord;
 
     // ---- Machine configuration (old Diagnostics > Configuration)
     public MachineConfiguration Configuration { get; set; } = new();

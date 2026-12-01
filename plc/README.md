@@ -54,11 +54,12 @@ The PLC program on site (PLCTags.xlsx, Dec 2026) uses merkers. PelletTester uses
 
 | Tag | Address | Used by PelletTester |
 |---|---|---|
-| `Start_Test` | `%M4.2` | **One pulse** (TRUE ~500 ms, then FALSE) when Test > New Test is confirmed. Address and length: Tools > Settings > Start pulse |
+| `Pellet_Target_N` | `%MW122` | **Number of Pellets** from Test > New Test, written (and read back) when New Test is confirmed, before the pulse |
+| `Start_Test` | `%M4.2` | **One pulse** (TRUE ~500 ms, then FALSE) right after `Pellet_Target_N` is written. Addresses and length: Tools > Settings |
 
 Other tags in the table, not yet used by the PC (candidates for the next step): `Preconditions_ok` %M4.1,
 `Stop_test` %M4.3, `Reset` %M4.4, `Q_pump` %M4.5, `Batch_Complete` %M5.3, `Fracture_Detected` %M5.4,
 `Overload_Fault` %M5.5, `Actual_weight` %MD100, `Pellet_count` %MW104, `Peak_Weight` %MD106,
-`Min_Load_Threshold` %MD110, `Max_Load_Limit` %MD114, `Phase` %MW120, `Pellet_Target_N` %MW122,
+`Min_Load_Threshold` %MD110, `Max_Load_Limit` %MD114, `Phase` %MW120,
 `Last_Crush_Value` %MD124, `Tare_Offset` %MD128, `Net_weight` %MD132, inputs `I_*` %M2.0..%M3.0,
 outputs `Q_*` %M3.1..%M4.0.

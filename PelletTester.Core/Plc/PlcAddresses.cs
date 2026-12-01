@@ -19,6 +19,12 @@ public static class PlcAddresses
     /// </summary>
     public const string StartTestPulse = "%M4.2";
 
+    /// <summary>
+    /// "Pellet_Target_N" (%MW122, Int) from the PLC tag table: the Number of Pellets entered in New Test is written here
+    /// before the start pulse. Default for AppSettings.PelletTargetAddress.
+    /// </summary>
+    public const string PelletTargetWord = "%MW122";
+
     // ----------------------------------------------------------------------------------------
     // DB10 "PC_Comm" - commands, status, live values, setpoints
     // ----------------------------------------------------------------------------------------

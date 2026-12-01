@@ -95,7 +95,7 @@ public sealed class S7PlcService : IPlcService
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            return await Connected().ReadBytesAsync(DataType.DataBlock, db, startByte, count, ct).ConfigureAwait(false);
+            return await Connected().ReadBytesAsync(Area(db), db, startByte, count, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -108,7 +108,7 @@ public sealed class S7PlcService : IPlcService
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await Connected().WriteBytesAsync(DataType.DataBlock, db, startByte, data, ct).ConfigureAwait(false);
+            await Connected().WriteBytesAsync(Area(db), db, startByte, data, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -121,14 +121,16 @@ public sealed class S7PlcService : IPlcService
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var area = db == PlcAddresses.MemoryArea ? DataType.Memory : DataType.DataBlock;
-            await Connected().WriteBitAsync(area, db, startByte, bit, value, ct).ConfigureAwait(false);
+            await Connected().WriteBitAsync(Area(db), db, startByte, bit, value, ct).ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
     }
+
+    /// <summary>Data block number 0 = merker area (%M).</summary>
+    private static DataType Area(int db) => db == PlcAddresses.MemoryArea ? DataType.Memory : DataType.DataBlock;
 
     private S7Plc Connected() =>
         _plc is { IsConnected: true } p ? p : throw new InvalidOperationException($"PLC {_ip} is not connected.");

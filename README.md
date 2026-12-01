@@ -51,9 +51,11 @@ dotnet test  PelletTester.Tests
 .\publish.ps1          # self-contained single-file release in .\publish\PelletTester
 ```
 
-First login: user **`admin`**, password **`ccm1234`** (a new password must be chosen). Run the program in
-**simulation mode** (Tools → Settings → Simulation mode) to try a complete
-test without a PLC. Tools → Simulator can inject alarms and simulate a cable pull.
+First login: user **`admin`**, password **`ccm1234`** (a new password must be chosen). The program always connects to the
+real PLC (default 192.168.0.1); the simulator is only used by the unit tests.
+
+On **Test → New Test → OK** the program writes the Number of Pellets to `Pellet_Target_N` (%MW122) and then sends one
+pulse to `Start_Test` (%M4.2). Addresses: Tools → Settings.
 
 ## Key design points
 
@@ -65,7 +67,7 @@ test without a PLC. Tools → Simulator can inject alarms and simulate a cable p
 - **One report string** (`ReportTextBuilder`) feeds the screen, the printout and the PDF, so all three are identical.
   Print and PDF share `ReportPageLayout` (A4, 15 mm margins, Courier New, "Page x of y").
 - **Crash recovery**: the running test is auto-saved after every pellet; on the next start the program offers to recover it.
-- `S7PlcService` and `SimulatedPlcService` implement the same `IPlcService`; the simulator holds a DB10/DB11 memory image,
+- `S7PlcService` and `SimulatedPlcService` (tests only) implement the same `IPlcService`; the simulator holds a DB10/DB11 memory image,
   so the PC side runs exactly the same code in both modes.
 
 ## Open items `[TO CONFIRM]`
