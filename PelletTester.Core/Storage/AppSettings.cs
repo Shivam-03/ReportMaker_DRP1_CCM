@@ -27,6 +27,16 @@ public sealed class AppSettings
     public bool IncludeChartsInPdf { get; set; }
     public string CompanyName { get; set; } = ReportOptions.DefaultCompanyLine;
 
+    // ---- Start pulse (PLC tag "Start_Test" %M4.2, "One Pulse at start")
+    /// <summary>Send one pulse to the PLC when a New Test is confirmed.</summary>
+    public bool StartPulseEnabled { get; set; } = true;
+
+    /// <summary>PLC bit for the pulse, e.g. %M4.2 or DB10.DBX0.0.</summary>
+    public string StartPulseAddress { get; set; } = Plc.PlcAddresses.StartTestPulse;
+
+    /// <summary>How long the bit stays TRUE (ms). Must be longer than the PLC scan time.</summary>
+    public int StartPulseMs { get; set; } = 500;
+
     // ---- Machine configuration (old Diagnostics > Configuration)
     public MachineConfiguration Configuration { get; set; } = new();
 

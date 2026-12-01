@@ -15,6 +15,7 @@ public sealed class SimulatedPlcService : IPlcService
     private readonly object _lock = new();
     private readonly byte[] _db10 = new byte[PlcAddresses.Db10Size];
     private readonly byte[] _db11 = new byte[PlcAddresses.Db11Size];
+    private readonly byte[] _memory = new byte[1024]; // %M area
     private readonly Random _random;
     private readonly CancellationTokenSource _cts = new();
     private readonly Task? _loop;
@@ -96,11 +97,16 @@ public sealed class SimulatedPlcService : IPlcService
             var dst = Block(db);
             if (value) dst[startByte] |= (byte)(1 << bit);
             else dst[startByte] &= (byte)~(1 << bit);
+            if (db == PlcAddresses.MemoryArea)
+                MemoryWrites.Add((new PlcBitAddress(db, startByte, bit), value, DateTime.Now));
         }
         return Task.CompletedTask;
     }
 
     // ------------------------------------------------------------------ Test / demo hooks
+
+    /// <summary>Every bit write to the merker area, in order (to check pulses in tests and the simulator).</summary>
+    public List<(PlcBitAddress Address, bool Value, DateTime Time)> MemoryWrites { get; } = [];
 
     /// <summary>Raises an alarm bit (0..31) as if the machine reported it.</summary>
     public void InjectAlarm(int bit)
@@ -292,6 +298,7 @@ public sealed class SimulatedPlcService : IPlcService
     {
         PlcAddresses.Db10 => _db10,
         PlcAddresses.Db11 => _db11,
+        PlcAddresses.MemoryArea => _memory,
         _ => throw new ArgumentException($"DB{db} does not exist in the simulator.", nameof(db)),
     };
 

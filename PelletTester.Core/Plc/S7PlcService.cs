@@ -121,7 +121,8 @@ public sealed class S7PlcService : IPlcService
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await Connected().WriteBitAsync(DataType.DataBlock, db, startByte, bit, value, ct).ConfigureAwait(false);
+            var area = db == PlcAddresses.MemoryArea ? DataType.Memory : DataType.DataBlock;
+            await Connected().WriteBitAsync(area, db, startByte, bit, value, ct).ConfigureAwait(false);
         }
         finally
         {

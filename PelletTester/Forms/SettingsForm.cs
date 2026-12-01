@@ -17,6 +17,9 @@ internal sealed class SettingsForm : DialogBase
     private readonly ComboBox _limsFormat;
     private readonly TextBox _backupFolder;
     private readonly NumericUpDown _backupHours, _backupKeep, _warnDays, _logoff;
+    private readonly CheckBox _pulseEnabled;
+    private readonly TextBox _pulseAddress;
+    private readonly NumericUpDown _pulseMs;
 
     public SettingsForm(AppSettings current) : base("Settings", 680)
     {
@@ -27,6 +30,11 @@ internal sealed class SettingsForm : DialogBase
         _rack = AddRow("Rack", Number(0, 7, 0, _settings.PlcRack));
         _slot = AddRow("Slot", Number(0, 31, 0, _settings.PlcSlot));
         _poll = AddRow("Poll interval (ms)", Number(50, 2000, 0, _settings.PollIntervalMs, 50));
+
+        AddSection("Start pulse (PLC tag Start_Test)");
+        _pulseEnabled = AddRow("Pulse at New Test", new CheckBox { Text = "Send one pulse when New Test is confirmed", Checked = _settings.StartPulseEnabled });
+        _pulseAddress = AddRow("Pulse address", new TextBox { Text = _settings.StartPulseAddress, PlaceholderText = "%M4.2" });
+        _pulseMs = AddRow("Pulse length (ms)", Number(50, 10000, 0, _settings.StartPulseMs, 50));
 
         AddSection("Simulation");
         _simulation = AddRow("Simulation mode", new CheckBox { Text = "Use simulated machine (no PLC)", Checked = _settings.SimulationMode });
@@ -71,6 +79,12 @@ internal sealed class SettingsForm : DialogBase
         }
 
 
+        if (!Core.Plc.PlcBitAddress.TryParse(_pulseAddress.Text, out var pulse))
+        {
+            Error("Start pulse address: use a merker like %M4.2 or a data block bit like DB10.DBX0.0.");
+            return false;
+        }
+
         var limsUrl = _limsUrl.Text.Trim();
         if (limsUrl.Length > 0 && !(Uri.TryCreate(limsUrl, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)))
         {
@@ -92,6 +106,9 @@ internal sealed class SettingsForm : DialogBase
         _settings.CompanyName = string.IsNullOrWhiteSpace(_company.Text) ? Core.Reports.ReportOptions.DefaultCompanyLine : _company.Text.Trim();
         _settings.AutoPrint = _autoPrint.Checked;
         _settings.IncludeChartsInPdf = _charts.Checked;
+        _settings.StartPulseEnabled = _pulseEnabled.Checked;
+        _settings.StartPulseAddress = pulse!.ToString();
+        _settings.StartPulseMs = (int)_pulseMs.Value;
         _settings.Lims.Enabled = _limsEnabled.Checked;
         _settings.Lims.ExportFolder = _limsFolder.Text.Trim();
         _settings.Lims.Format = Enum.Parse<LimsFormat>((string)_limsFormat.SelectedItem!);

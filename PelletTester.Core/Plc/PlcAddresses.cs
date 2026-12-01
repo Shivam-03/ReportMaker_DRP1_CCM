@@ -7,6 +7,19 @@ namespace PelletTester.Core.Plc;
 public static class PlcAddresses
 {
     // ----------------------------------------------------------------------------------------
+    // Merker (M) area
+    // ----------------------------------------------------------------------------------------
+
+    /// <summary>"Data block" number used for the merker area (%M) in <see cref="IPlcService"/> calls.</summary>
+    public const int MemoryArea = 0;
+
+    /// <summary>
+    /// "Start_Test" (%M4.2, Bool, comment "One Pulse at start") from the PLC tag table: pulsed once when a
+    /// New Test is confirmed. Default for AppSettings.StartPulseAddress.
+    /// </summary>
+    public const string StartTestPulse = "%M4.2";
+
+    // ----------------------------------------------------------------------------------------
     // DB10 "PC_Comm" - commands, status, live values, setpoints
     // ----------------------------------------------------------------------------------------
     public const int Db10 = 10;

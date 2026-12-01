@@ -109,7 +109,7 @@ internal sealed class MainForm : Form
         var menu = new MenuStrip { Font = UiTheme.UiFont(10f) };
 
         var mTest = new ToolStripMenuItem("&Test");
-        mTest.DropDownItems.Add(new ToolStripMenuItem("&New Test...", null, (_, _) => NewTest(), Keys.Control | Keys.N));
+        mTest.DropDownItems.Add(new ToolStripMenuItem("&New Test...", null, async (_, _) => await NewTestAsync(), Keys.Control | Keys.N));
         mTest.DropDownItems.Add(new ToolStripMenuItem("&Open...", null, (_, _) => OpenTest(), Keys.Control | Keys.O));
         _miSave = new ToolStripMenuItem("&Save", null, (_, _) => SaveTest(saveAs: false), Keys.Control | Keys.S);
         _miSaveAs = new ToolStripMenuItem("Save &As...", null, (_, _) => SaveTest(saveAs: true));
@@ -244,7 +244,7 @@ internal sealed class MainForm : Form
             tool.Items.Add(b);
             return b;
         }
-        _tbNew = Btn("New Test", (_, _) => NewTest());
+        _tbNew = Btn("New Test", async (_, _) => await NewTestAsync());
         _tbOpen = Btn("Open", (_, _) => OpenTest());
         _tbSave = Btn("Save", (_, _) => SaveTest(saveAs: false));
         _tbPrint = Btn("Print", (_, _) => PrintPreview());
@@ -518,7 +518,7 @@ internal sealed class MainForm : Form
     // Commands
     // =====================================================================================================
 
-    private void NewTest()
+    private async Task NewTestAsync()
     {
         if (_services.Controller.IsBusy) return;
         if (!ConfirmDiscardUnsaved()) return;
@@ -549,6 +549,60 @@ internal sealed class MainForm : Form
         _stsFile.Text = "New test (not started)";
         _tabs.SelectedTab = _tabLive;
         UpdateCommands();
+
+        // One pulse to the PLC ("Start_Test" %M4.2) so the machine starts working.
+        await SendStartPulseAsync();
+    }
+
+    private bool _pulseRunning;
+
+    /// <summary>
+    /// Sends the start pulse once (TRUE, wait, FALSE). Uses its own short S7 connection, so it works even when the
+    /// PLC program has no DB10 communication block yet; in simulation mode the simulator is used.
+    /// </summary>
+    private async Task SendStartPulseAsync()
+    {
+        if (!_settings.StartPulseEnabled || _pulseRunning) return;
+        if (!PlcBitAddress.TryParse(_settings.StartPulseAddress, out var address))
+        {
+            MessageBox.Show(this, $"Start pulse address \"{_settings.StartPulseAddress}\" is not valid (Tools > Settings).", "Start pulse",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        _pulseRunning = true;
+        _tbNew.Enabled = false;
+        var width = TimeSpan.FromMilliseconds(Math.Clamp(_settings.StartPulseMs, 50, 10_000));
+        _stsFile.Text = $"Sending start pulse {address}...";
+        try
+        {
+            if (_services.Plc.IsSimulation)
+            {
+                await PlcPulse.SendAsync(_services.Plc, address!, width);
+            }
+            else
+            {
+                using var plc = new S7PlcService(_settings.PlcIp, _settings.PlcRack, _settings.PlcSlot);
+                await plc.ConnectAsync(CancellationToken.None);
+                await PlcPulse.SendAsync(plc, address!, width);
+            }
+            _services.Audit.Write("Start pulse sent", $"{address} for {width.TotalMilliseconds:0} ms");
+            _stsFile.Text = $"Start pulse sent ({address})";
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Start pulse {Address} failed", address);
+            _services.Audit.Write("Start pulse failed", $"{address}: {ex.Message}");
+            _stsFile.Text = "Start pulse FAILED";
+            MessageBox.Show(this, $"The start pulse could not be sent to the PLC ({address}):" + Environment.NewLine + ex.Message +
+                Environment.NewLine + Environment.NewLine + "Check the PLC connection (Diagnostics > Test PLC connection).",
+                "Start pulse", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            _pulseRunning = false;
+            UpdateCommands();
+        }
     }
 
     private async Task StartTestAsync()

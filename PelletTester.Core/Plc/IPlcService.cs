@@ -22,6 +22,9 @@ public interface IPlcService : IDisposable
 
     Task WriteBytesAsync(int db, int startByte, byte[] data, CancellationToken ct);
 
-    /// <summary>Writes a single bit (never the whole byte - the PLC owns the other bits).</summary>
+    /// <summary>
+    /// Writes a single bit (never the whole byte - the PLC owns the other bits).
+    /// <paramref name="db"/> = <see cref="PlcAddresses.MemoryArea"/> (0) writes a merker (%M).
+    /// </summary>
     Task WriteBitAsync(int db, int startByte, int bit, bool value, CancellationToken ct);
 }
