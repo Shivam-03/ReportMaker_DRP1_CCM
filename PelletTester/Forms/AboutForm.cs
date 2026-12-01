@@ -17,7 +17,7 @@ internal sealed class AboutForm : Form
         MinimizeBox = false;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(520, 270);
+        ClientSize = new Size(640, 380);
 
         var version = typeof(AboutForm).Assembly.GetName().Version;
         var flow = new FlowLayoutPanel
@@ -25,13 +25,14 @@ internal sealed class AboutForm : Form
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
-            Padding = new Padding(16),
+            AutoScroll = true, // never hide text, even with large Windows font scaling
+            Padding = new Padding(20),
         };
         Label Line(string text, float size = 10f, FontStyle style = FontStyle.Regular, int top = 0) => new()
         {
             Text = text,
             AutoSize = true,
-            MaximumSize = new Size(480, 0),
+            MaximumSize = new Size(590, 0),
             Font = UiTheme.UiFont(size, style),
             Margin = new Padding(0, top, 0, 2),
         };
