@@ -17,7 +17,7 @@ internal sealed class AboutForm : Form
         MinimizeBox = false;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(480, 200);
+        ClientSize = new Size(520, 270);
 
         var version = typeof(AboutForm).Assembly.GetName().Version;
         var flow = new FlowLayoutPanel
@@ -31,7 +31,7 @@ internal sealed class AboutForm : Form
         {
             Text = text,
             AutoSize = true,
-            MaximumSize = new Size(570, 0),
+            MaximumSize = new Size(480, 0),
             Font = UiTheme.UiFont(size, style),
             Margin = new Padding(0, top, 0, 2),
         };
@@ -52,7 +52,10 @@ internal sealed class AboutForm : Form
             }
         };
         flow.Controls.Add(mail);
-        flow.Controls.Add(Line("MIT License", 9f, FontStyle.Regular, 10));
+        flow.Controls.Add(Line($"© {DateTime.Now.Year} {Developer}. All rights reserved.", 8.5f, FontStyle.Regular, 10));
+        flow.Controls.Add(Line("This software is licensed, not sold. Copying, distribution or modification without written " +
+            "permission of the copyright holder is prohibited.", 8.5f));
+        flow.Controls.Add(Line("Includes third-party components under the MIT license.", 8f, FontStyle.Regular, 6));
 
         var ok = new Button { Text = "OK", Width = 90, Height = 32 };
         ok.DialogResult = DialogResult.OK;
