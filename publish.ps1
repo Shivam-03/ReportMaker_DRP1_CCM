@@ -25,10 +25,12 @@ dotnet publish PelletTester\PelletTester.csproj `
     --self-contained true `
     -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:EnableCompressionInSingleFile=true `
     -p:DebugType=embedded `
     -o $Output
 if ($LASTEXITCODE -ne 0) { throw "Publish failed." }
 
 Copy-Item INSTALL.md $Output
+Copy-Item plc "$Output\PLC_blocks" -Recurse
 Write-Host ""
 Write-Host "Done. Copy the folder '$Output' to the lab PC (see INSTALL.md)." -ForegroundColor Green
