@@ -3,8 +3,9 @@
     <LangVersion>12.0</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Company>Emirates Steel - DRP 1 Lab</Company>
+    <Company>Ropa Fiesta Electrical and Mechanical Equipment Installation LLC</Company>
+    <Copyright>Ropa Fiesta Electrical and Mechanical Equipment Installation LLC - support@rfelectromechservices.com</Copyright>
     <Product>PelletTester</Product>
-    <Version>1.4.0</Version>
+    <Version>1.4.1</Version>
   </PropertyGroup>
 </Project>
