@@ -48,7 +48,7 @@ internal sealed class MainForm : Form
 
     private ToolStripButton _tbNew = null!, _tbOpen = null!, _tbSave = null!, _tbPrint = null!, _tbStart = null!, _tbStop = null!, _tbReset = null!;
     private ToolStripMenuItem _miSave = null!, _miSaveAs = null!, _miCsv = null!, _miPdf = null!, _miPrint = null!, _miPreview = null!;
-    private ToolStripMenuItem _miExcel = null!, _miLims = null!, _miParameters = null!, _miSettings = null!, _miUsers = null!, _miAudit = null!, _miBackup = null!, _miRestore = null!;
+    private ToolStripMenuItem _miExcel = null!, _miLims = null!, _miParameters = null!, _miSettings = null!, _miUsers = null!, _miAudit = null!;
 
     // Automatic log-off and backup
     private DateTime _lastActivity = DateTime.Now;
@@ -83,6 +83,7 @@ internal sealed class MainForm : Form
         _stsMaint.Click += (_, _) => ShowMaintenance();
 
         _alarmPanel.ResetButton.Click += async (_, _) => await ResetAlarmsAsync();
+        _live.StopButton.Click += async (_, _) => await StopTestAsync();
         _uiTimer.Tick += (_, _) => OnUiTimer();
 
         Load += (_, _) =>
@@ -147,12 +148,17 @@ internal sealed class MainForm : Form
         var mMachine = new ToolStripMenuItem("&Machine");
         _miParameters = new ToolStripMenuItem("Report &Parameters...", null, (_, _) => ShowParameters());
         mMachine.DropDownItems.Add(_miParameters);
-        mMachine.DropDownItems.Add(new ToolStripMenuItem("&Reset Alarms", null, async (_, _) => await ResetAlarmsAsync()));
 
         // "Diagnostics" menu as in the old software.
         var mDiag = new ToolStripMenuItem("&Diagnostics");
         mDiag.DropDownItems.Add(new ToolStripMenuItem("&Inputs and Outputs...", null, (_, _) =>
         {
+            if (!DiagnosticsPasswordForm.Ask(this, _settings.Configuration.DiagnosticsPasswordHash))
+            {
+                _services.Audit.Write("Inputs and Outputs: wrong diagnostics password");
+                return;
+            }
+            _services.Audit.Write("Inputs and Outputs opened");
             using var f = new IoDiagnosticsForm(() => _services.Poller.LastStatus);
             f.ShowDialog(this);
         }));
@@ -179,14 +185,9 @@ internal sealed class MainForm : Form
             using var f = new AuditTrailForm(_services.Audit, AppSession.Users.Users.Select(u => u.UserName));
             f.ShowDialog(this);
         });
-        _miBackup = new ToolStripMenuItem("&Backup now", null, async (_, _) => await RunBackupAsync(manual: true));
-        _miRestore = new ToolStripMenuItem("&Restore from backup...", null, (_, _) => RestoreBackup());
         mTools.DropDownItems.Add(_miSettings);
         mTools.DropDownItems.Add(_miUsers);
         mTools.DropDownItems.Add(_miAudit);
-        mTools.DropDownItems.Add(new ToolStripSeparator());
-        mTools.DropDownItems.Add(_miBackup);
-        mTools.DropDownItems.Add(_miRestore);
         mTools.DropDownItems.Add(new ToolStripSeparator());
         mTools.DropDownItems.Add(new ToolStripMenuItem("&Change my password...", null, (_, _) =>
         {
@@ -272,7 +273,8 @@ internal sealed class MainForm : Form
         status.Items.AddRange(new ToolStripItem[] { _stsPlc, _stsMachine, _stsAlarm, _stsMaint, _stsFile, _stsUser, _stsClock });
 
         Controls.Add(_tabs);
-        Controls.Add(tool);
+        // The toolbar (New Test / Open / Save / Print / START / STOP / Reset Alarms / Close) is not shown:
+        // New Test etc. are in the Test menu, STOP TEST is on the Live Test tab.
         Controls.Add(menu);
         Controls.Add(status);
         MainMenuStrip = menu;
@@ -425,7 +427,10 @@ internal sealed class MainForm : Form
         }
         UpdateMaintenanceStatus();
         if (info.CcmPath is not null)
+        {
             _ = SendToLimsAsync(manual: false);
+            ResetLiveData(); // report saved -> clear the Live Test screen for the next test
+        }
 
         if (info.Record.Status == TestStatus.Completed && _settings.AutoPrint)
             AutoPrint();
@@ -492,8 +497,6 @@ internal sealed class MainForm : Form
         _miSettings.Enabled = AppSession.Can(Core.Security.Permission.EditSettings);
         _miUsers.Enabled = AppSession.Can(Core.Security.Permission.ManageUsers);
         _miAudit.Enabled = AppSession.Can(Core.Security.Permission.ViewAuditTrail);
-        _miBackup.Enabled = AppSession.Can(Core.Security.Permission.Backup);
-        _miRestore.Enabled = AppSession.Can(Core.Security.Permission.RestoreBackup) && !busy;
         bool canRun = AppSession.Can(Core.Security.Permission.RunTest);
         _tbNew.Enabled &= canRun;
 
@@ -547,6 +550,13 @@ internal sealed class MainForm : Form
     }
 
     private bool _pulseRunning;
+
+    /// <summary>Clears the Live Test tab (grid, counter, statistics); the report stays in the Report tab.</summary>
+    private void ResetLiveData()
+    {
+        _live.ShowRecord(null);
+        _live.SetTestState("Report saved - ready for New Test", UiTheme.Green);
+    }
 
     /// <summary>
     /// New Test confirmed: writes the Number of Pellets to the PLC (Pellet_Target_N %MW122) and then sends the start pulse
@@ -650,22 +660,41 @@ internal sealed class MainForm : Form
         }
     }
 
+    /// <summary>
+    /// STOP TEST button (Live Test tab): after confirmation sends one pulse to Stop_test (%M4.3) and, when the PC is
+    /// running a DB10 test, stops it (the pellets so far are kept, the report is marked ABORTED).
+    /// </summary>
     private async Task StopTestAsync()
     {
-        if (!_services.Controller.IsBusy) return;
-        if (MessageBox.Show(this, "Stop the running test?" + Environment.NewLine + Environment.NewLine +
-                "The pellets tested so far are kept and the report is marked ABORTED.",
-                "Stop test", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+        if (MessageBox.Show(this, "Stop the test?", "Stop test", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             return;
+
+        _live.StopButton.Enabled = false;
         try
         {
             _services.Audit.Write("Test stopped by operator");
-            await _services.Controller.StopAsync();
+            if (PlcBitAddress.TryParse(_settings.StopPulseAddress, out var stop))
+            {
+                var width = TimeSpan.FromMilliseconds(Math.Clamp(_settings.StartPulseMs, 50, 10_000));
+                using var plc = new S7PlcService(_settings.PlcIp, _settings.PlcRack, _settings.PlcSlot);
+                await plc.ConnectAsync(CancellationToken.None);
+                await PlcPulse.SendAsync(plc, stop!, width);
+                _services.Audit.Write("Stop pulse sent", $"{stop} for {width.TotalMilliseconds:0} ms");
+                _stsFile.Text = $"Stop pulse sent ({stop})";
+            }
+            if (_services.Controller.IsBusy)
+                await _services.Controller.StopAsync();
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Stop failed");
-            MessageBox.Show(this, "Stop failed: " + ex.Message, "Stop", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            _services.Audit.Write("Stop FAILED", ex.Message);
+            MessageBox.Show(this, "Stop failed: " + PlcErrors.Describe(ex), "Stop", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            _live.StopButton.Enabled = true;
         }
     }
 
@@ -746,7 +775,11 @@ internal sealed class MainForm : Form
         {
             _services.Store.Save(_shownRecord, path);
             _services.Audit.Write("Test saved", path);
-            if (ReferenceEquals(_shownRecord, _services.Controller.Current)) _services.Store.DeleteInProgress();
+            if (ReferenceEquals(_shownRecord, _services.Controller.Current))
+            {
+                _services.Store.DeleteInProgress();
+                ResetLiveData();
+            }
             _shownPath = path;
             _shownDirty = false;
             ShowReport();
@@ -1216,37 +1249,6 @@ internal sealed class MainForm : Form
         finally
         {
             _backupRunning = false;
-        }
-    }
-
-    private void RestoreBackup()
-    {
-        if (!Require(Core.Security.Permission.RestoreBackup) || _services.Controller.IsBusy) return;
-        using var dlg = new OpenFileDialog
-        {
-            Filter = "PelletTester backup (*.zip)|*.zip",
-            InitialDirectory = _settings.ResolvedBackupFolder,
-            Title = "Restore from backup",
-        };
-        if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        var overwrite = MessageBox.Show(this,
-            "Restore test files, reports and alarm logs from:" + Environment.NewLine + dlg.FileName + Environment.NewLine + Environment.NewLine +
-            "Yes = also replace files that exist now with the backup version" + Environment.NewLine +
-            "No = only restore missing files (recommended)" + Environment.NewLine + Environment.NewLine +
-            "The audit trail is never overwritten. Settings and users are not restored.",
-            "Restore", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
-        if (overwrite == DialogResult.Cancel) return;
-        try
-        {
-            var result = _services.Backup.Restore(dlg.FileName, overwrite == DialogResult.Yes, includeConfig: false);
-            _services.Audit.Write("Backup restored", $"{dlg.FileName}: {result.FilesRestored} restored, {result.FilesSkipped} skipped");
-            MessageBox.Show(this, $"{result.FilesRestored} files restored, {result.FilesSkipped} skipped.", "Restore",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Restore failed");
-            MessageBox.Show(this, "Restore failed: " + ex.Message, "Restore", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 

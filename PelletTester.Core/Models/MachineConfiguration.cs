@@ -87,6 +87,12 @@ public sealed class MachineConfiguration
     // ---- General
     public string MachineSerialNumber { get; set; } = "";
 
+    /// <summary>
+    /// Old "Password to access Diagnostics": asked before Diagnostics > Inputs and Outputs.
+    /// SHA-256 hex hash; default password "ccm1234". Change it in Configuration > General.
+    /// </summary>
+    public string DiagnosticsPasswordHash { get; set; } = Storage.AppSettings.HashPassword(Storage.AppSettings.DefaultPassword);
+
     /// <summary>Calibration interval (days) for force and diameter; drives the "Calibration date expired" warning.</summary>
     public int DaysUntilNewCalibration { get; set; } = 30;
 
@@ -155,6 +161,7 @@ public sealed class MachineConfiguration
     public MachineConfiguration Clone() => new()
     {
         MachineSerialNumber = MachineSerialNumber,
+        DiagnosticsPasswordHash = DiagnosticsPasswordHash,
         DaysUntilNewCalibration = DaysUntilNewCalibration,
         AutomaticSaving = AutomaticSaving,
         SubFolders = SubFolders,

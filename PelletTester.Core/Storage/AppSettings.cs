@@ -39,6 +39,9 @@ public sealed class AppSettings
     /// <summary>How long the bit stays TRUE (ms). Must be longer than the PLC scan time.</summary>
     public int StartPulseMs { get; set; } = 500;
 
+    /// <summary>PLC bit pulsed by the STOP TEST button (site tag Stop_test %M4.3).</summary>
+    public string StopPulseAddress { get; set; } = Plc.PlcAddresses.StopTestPulse;
+
     // ---- Number of pellets (PLC tag "Pellet_Target_N" %MW122)
     /// <summary>Write the Number of Pellets of New Test to the PLC before the start pulse.</summary>
     public bool PelletTargetEnabled { get; set; } = true;

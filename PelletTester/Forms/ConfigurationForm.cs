@@ -21,6 +21,7 @@ internal sealed class ConfigurationForm : Form
 
     // General
     private readonly TextBox _serial = new() { Width = 220, MaxLength = 40 };
+    private readonly TextBox _diagPassword = new() { Width = 220, UseSystemPasswordChar = true, PlaceholderText = "(unchanged)" };
     private readonly NumericUpDown _calDays = Num(1, 3650, 0);
     private readonly TextBox _folder = new() { Width = 420 };
     private readonly CheckBox _autoSave = new() { Text = "Automatic Saving", AutoSize = true };
@@ -117,11 +118,7 @@ internal sealed class ConfigurationForm : Form
 
         var sys = Group("System Configuration", 940, 210);
         var t = Grid(sys);
-        Row(t, "Access to Diagnostics:", new Label
-        {
-            Text = "by user role (Supervisor or Administrator, see Tools > Users) - replaces the old diagnostics password",
-            AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 8, 3, 3),
-        });
+        Row(t, "Password to access Diagnostics:", _diagPassword);
         Row(t, "PLC Connected:", new Label
         {
             Text = $"Siemens S7-1200 at {_settings.PlcIp} (rack {_settings.PlcRack}, slot {_settings.PlcSlot}) - change in Tools > Settings",
@@ -272,6 +269,15 @@ internal sealed class ConfigurationForm : Form
             return false;
         }
 
+        if (_diagPassword.Text.Length > 0)
+        {
+            if (_diagPassword.Text.Length < 4)
+            {
+                MessageBox.Show(this, "The diagnostics password must have at least 4 characters.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            _cfg.DiagnosticsPasswordHash = AppSettings.HashPassword(_diagPassword.Text);
+        }
         _cfg.MachineSerialNumber = _serial.Text.Trim();
         _cfg.DaysUntilNewCalibration = (int)_calDays.Value;
         _cfg.AutomaticSaving = _autoSave.Checked;

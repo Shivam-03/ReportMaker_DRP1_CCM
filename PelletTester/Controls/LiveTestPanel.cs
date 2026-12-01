@@ -21,9 +21,8 @@ internal sealed class LiveTestPanel : UserControl
     private readonly Label _stats;
     private readonly Label _liveExtra;
     private readonly StatusLamp _lampReady = new("Ready", UiTheme.Green);
-    private readonly StatusLamp _lampRunning = new("Running", UiTheme.Green);
     private readonly StatusLamp _lampAuto = new("Auto", UiTheme.Green);
-    private readonly StatusLamp _lampPump = new("Pump", UiTheme.Green);
+    private readonly StatusLamp _lampPump = new("Pump Running", UiTheme.Green) { Width = 175 };
     private readonly StatusLamp _lampAlarm = new("Alarm", UiTheme.Red);
     private readonly DataGridView _grid;
     private readonly FormsPlot _plot;
@@ -44,7 +43,7 @@ internal sealed class LiveTestPanel : UserControl
         _header = new Label
         {
             Dock = DockStyle.Top,
-            Height = 54,
+            Height = 64,
             BackColor = UiTheme.HeaderBack,
             ForeColor = UiTheme.HeaderText,
             Font = UiTheme.UiFont(10.5f),
@@ -57,7 +56,7 @@ internal sealed class LiveTestPanel : UserControl
         var left = new FlowLayoutPanel
         {
             Dock = DockStyle.Left,
-            Width = 330,
+            Width = ColumnWidth + 40,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             BackColor = UiTheme.Panel,
@@ -68,37 +67,53 @@ internal sealed class LiveTestPanel : UserControl
         left.Controls.Add(Caption("LIVE FORCE"));
         _force = new Label
         {
-            Width = 300,
+            Width = ColumnWidth,
             Height = 70,
             Font = new Font("Segoe UI", 34f, FontStyle.Bold),
             Text = "---",
             TextAlign = ContentAlignment.MiddleRight,
         };
         left.Controls.Add(_force);
-        _liveExtra = new Label { Width = 300, Height = 24, Font = UiTheme.UiFont(9.5f), ForeColor = Color.DimGray, TextAlign = ContentAlignment.MiddleRight };
+        // Wrapping labels: long PLC texts go onto a second line instead of being cut off.
+        _liveExtra = new Label { AutoSize = true, MaximumSize = new Size(ColumnWidth, 0), MinimumSize = new Size(ColumnWidth, 24), Font = UiTheme.UiFont(10f), ForeColor = Color.DimGray, TextAlign = ContentAlignment.MiddleRight };
         left.Controls.Add(_liveExtra);
 
         left.Controls.Add(Caption("PELLETS"));
         _counter = new Label
         {
-            Width = 300,
+            Width = ColumnWidth,
             Height = 56,
             Font = new Font("Segoe UI", 26f, FontStyle.Bold),
             Text = "0 / 0",
             TextAlign = ContentAlignment.MiddleRight,
         };
         left.Controls.Add(_counter);
-        _testState = new Label { Width = 300, Height = 26, Font = UiTheme.UiFont(10.5f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleRight, Text = "Idle" };
+        _testState = new Label { AutoSize = true, MaximumSize = new Size(ColumnWidth, 0), MinimumSize = new Size(ColumnWidth, 26), Font = UiTheme.UiFont(10.5f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleRight, Text = "Idle" };
         left.Controls.Add(_testState);
 
         left.Controls.Add(Caption("MACHINE"));
-        var lamps = new FlowLayoutPanel { Width = 300, Height = 130, FlowDirection = FlowDirection.LeftToRight, WrapContents = true };
-        lamps.Controls.AddRange(new Control[] { _lampReady, _lampRunning, _lampAuto, _lampPump, _lampAlarm });
+        var lamps = new FlowLayoutPanel { Width = ColumnWidth, Height = 90, FlowDirection = FlowDirection.LeftToRight, WrapContents = true };
+        lamps.Controls.AddRange(new Control[] { _lampReady, _lampPump, _lampAuto, _lampAlarm });
         left.Controls.Add(lamps);
 
         left.Controls.Add(Caption("RUNNING STATISTICS"));
-        _stats = new Label { Width = 300, Height = 110, Font = new Font("Consolas", 11f), Text = "" };
+        _stats = new Label { AutoSize = true, MaximumSize = new Size(ColumnWidth, 0), MinimumSize = new Size(ColumnWidth, 100), Font = new Font("Consolas", 11f), Text = "" };
         left.Controls.Add(_stats);
+
+        StopButton = new Button
+        {
+            Text = "STOP TEST",
+            Width = ColumnWidth,
+            Height = 56,
+            Margin = new Padding(3, 12, 3, 3),
+            Font = UiTheme.UiFont(14f, FontStyle.Bold),
+            BackColor = UiTheme.Red,
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            UseVisualStyleBackColor = false,
+        };
+        StopButton.FlatAppearance.BorderColor = Color.DarkRed;
+        left.Controls.Add(StopButton);
 
         // ---- right: grid (top) + graph (bottom)
         _grid = new DataGridView
@@ -151,10 +166,15 @@ internal sealed class LiveTestPanel : UserControl
         Controls.Add(_header);
     }
 
+    private const int ColumnWidth = 380;
+
+    /// <summary>Rectangular STOP TEST button under the running statistics (wired by the main form).</summary>
+    public Button StopButton { get; private set; } = null!;
+
     private static Label Caption(string text) => new()
     {
         Text = text,
-        Width = 300,
+        Width = ColumnWidth,
         Height = 26,
         Font = UiTheme.UiFont(9f, FontStyle.Bold),
         ForeColor = Color.DimGray,
@@ -243,7 +263,7 @@ internal sealed class LiveTestPanel : UserControl
         {
             _force.Text = "---";
             _liveExtra.Text = "PLC offline";
-            _lampReady.On = _lampRunning.On = _lampAuto.On = _lampPump.On = false;
+            _lampReady.On = _lampAuto.On = _lampPump.On = false;
             _lampAlarm.On = hasActiveAlarm;
             return;
         }
@@ -253,7 +273,6 @@ internal sealed class LiveTestPanel : UserControl
             ? $"Peak {status.PeakWeight.ToString("0.0", c)}  Last crush {status.LastCrushValue.ToString("0.0", c)}  Phase {status.Phase}  Count {status.PelletCounter}/{status.PelletTarget}"
             : $"Position {status.PositionMm.ToString("0.00", c)} mm   Pressure {status.PressureBar.ToString("0.0", c)} bar";
         _lampReady.On = status.Ready;
-        _lampRunning.On = status.Running;
         _lampAuto.On = status.AutoMode;
         _lampPump.On = status.PumpOn;
         _lampAlarm.On = status.AlarmActive || hasActiveAlarm;

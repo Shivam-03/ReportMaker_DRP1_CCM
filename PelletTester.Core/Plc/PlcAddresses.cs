@@ -31,6 +31,9 @@ public static class PlcAddresses
     /// </summary>
     public const string PlcAliveBit = "%M1.2";
 
+    /// <summary>"Stop_test" (%M4.3, Bool): pulsed by the STOP TEST button. Default for AppSettings.StopPulseAddress.</summary>
+    public const string StopTestPulse = "%M4.3";
+
     // ----------------------------------------------------------------------------------------
     // Site PLC program (PLCTags.xlsx, merker tags) - read in one block %MB0..%MB135
     // ----------------------------------------------------------------------------------------
