@@ -19,7 +19,8 @@ public sealed record PlcDiagnosticStep(string Name, bool Ok, string Detail, stri
 public static class PlcDiagnostics
 {
     public static async Task<List<PlcDiagnosticStep>> RunAsync(string ip, short rack, short slot,
-        IProgress<PlcDiagnosticStep>? progress = null, CancellationToken ct = default, PlcInterface plcInterface = PlcInterface.DataBlocks)
+        IProgress<PlcDiagnosticStep>? progress = null, CancellationToken ct = default, PlcInterface plcInterface = PlcInterface.DataBlocks,
+        PlcBitAddress? aliveBit = null)
     {
         var steps = new List<PlcDiagnosticStep>();
         bool Add(PlcDiagnosticStep step)
@@ -81,7 +82,25 @@ public static class PlcDiagnostics
 
         if (plcInterface == PlcInterface.MerkerTags)
         {
-            // Site program: read the merker tags %MB0..%MB135 (no heartbeat tag).
+            // a) the "PLC running" bit alone (1 byte): shows whether reads are allowed at all.
+            var alive = aliveBit ?? PlcBitAddress.Parse(PlcAddresses.PlcAliveBit);
+            try
+            {
+                var b = await plc.ReadBytesAsync(alive.Db, alive.Byte, 1, ct).ConfigureAwait(false);
+                bool on = (b[0] & (1 << alive.Bit)) != 0;
+                if (!Add(on
+                        ? new PlcDiagnosticStep($"Read {alive} (PLC running bit)", true, "TRUE - PLC program is running")
+                        : new PlcDiagnosticStep($"Read {alive} (PLC running bit)", false, "FALSE",
+                            $"Reading works, but {alive} is FALSE: the PLC program is not running (CPU in STOP?) or the bit is not the right one.")))
+                    return steps;
+            }
+            catch (Exception ex)
+            {
+                Add(new PlcDiagnosticStep($"Read {alive} (PLC running bit)", false, Message(ex), PlcErrors.Describe(ex)));
+                return steps;
+            }
+
+            // b) all site tags %MB0..%MB135 in one read.
             try
             {
                 var m = await plc.ReadBytesAsync(PlcAddresses.MemoryArea, PlcAddresses.MerkerReadStart, PlcAddresses.MerkerReadLength, ct).ConfigureAwait(false);
@@ -95,8 +114,8 @@ public static class PlcDiagnostics
             catch (Exception ex)
             {
                 Add(new PlcDiagnosticStep($"Read merkers %MB0..%MB{PlcAddresses.MerkerReadLength - 1}", false, Message(ex),
-                    "The PLC refuses to read the merker area. Enable PUT/GET in the CPU properties and download, " +
-                    "or check that the CPU has at least 136 merker bytes."));
+                    PlcErrors.IsAccessDenied(ex) ? PlcErrors.Describe(ex)
+                        : $"The single bit can be read but not %MB0..%MB{PlcAddresses.MerkerReadLength - 1}: check the merker area size of the CPU."));
             }
             return steps;
         }

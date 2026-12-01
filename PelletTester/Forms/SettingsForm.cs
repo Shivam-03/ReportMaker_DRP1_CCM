@@ -19,6 +19,7 @@ internal sealed class SettingsForm : DialogBase
     private readonly NumericUpDown _backupHours, _backupKeep, _warnDays, _logoff;
     private readonly CheckBox _pulseEnabled, _targetEnabled;
     private readonly ComboBox _interface;
+    private readonly TextBox _alive;
     private readonly TextBox _targetAddress;
     private readonly TextBox _pulseAddress;
     private readonly NumericUpDown _pulseMs;
@@ -35,6 +36,7 @@ internal sealed class SettingsForm : DialogBase
         _interface = AddRow("PLC program", new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList });
         _interface.Items.AddRange(new object[] { "Site merker tags (%M, PLCTags.xlsx)", "PelletTester DB10 / DB11 blocks" });
         _interface.SelectedIndex = _settings.PlcInterface == Core.Plc.PlcInterface.MerkerTags ? 0 : 1;
+        _alive = AddRow("PLC running bit (always ON)", new TextBox { Text = _settings.PlcAliveBit, PlaceholderText = "%M1.2 (empty = no check)" });
 
         AddSection("New Test -> PLC (tags Pellet_Target_N and Start_Test)");
         _targetEnabled = AddRow("Number of pellets", new CheckBox { Text = "Write the Number of Pellets to the PLC", Checked = _settings.PelletTargetEnabled });
@@ -89,6 +91,13 @@ internal sealed class SettingsForm : DialogBase
             return false;
         }
 
+        Core.Plc.PlcBitAddress? alive = null;
+        if (_alive.Text.Trim().Length > 0 && !Core.Plc.PlcBitAddress.TryParse(_alive.Text, out alive))
+        {
+            Error("PLC running bit: use a merker like %M1.2, or leave it empty.");
+            return false;
+        }
+
         if (!Core.Plc.PlcWordAddress.TryParse(_targetAddress.Text, out var target))
         {
             Error("Number of pellets address: use a merker word like %MW122 or a data block word like DB10.DBW6.");
@@ -111,6 +120,7 @@ internal sealed class SettingsForm : DialogBase
         _settings.PlcRack = (short)_rack.Value;
         _settings.PlcSlot = (short)_slot.Value;
         _settings.PollIntervalMs = (int)_poll.Value;
+        _settings.PlcAliveBit = alive?.ToString() ?? "";
         _settings.PlcInterface = _interface.SelectedIndex == 0 ? Core.Plc.PlcInterface.MerkerTags : Core.Plc.PlcInterface.DataBlocks;
         _settings.CompanyName = string.IsNullOrWhiteSpace(_company.Text) ? Core.Reports.ReportOptions.DefaultCompanyLine : _company.Text.Trim();
         _settings.AutoPrint = _autoPrint.Checked;

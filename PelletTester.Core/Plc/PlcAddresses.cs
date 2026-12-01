@@ -25,6 +25,12 @@ public static class PlcAddresses
     /// </summary>
     public const string PelletTargetWord = "%MW122";
 
+    /// <summary>
+    /// "PLC running" bit: always TRUE while the PLC program runs (information from the site automation engineer).
+    /// In merker mode the PC shows PLC Online only when this bit reads TRUE. Default for AppSettings.PlcAliveBit.
+    /// </summary>
+    public const string PlcAliveBit = "%M1.2";
+
     // ----------------------------------------------------------------------------------------
     // Site PLC program (PLCTags.xlsx, merker tags) - read in one block %MB0..%MB135
     // ----------------------------------------------------------------------------------------

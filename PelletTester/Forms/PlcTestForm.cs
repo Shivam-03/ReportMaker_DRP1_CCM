@@ -14,8 +14,11 @@ internal sealed class PlcTestForm : Form
 
     private readonly PlcInterface _interface;
 
-    public PlcTestForm(string ip, short rack, short slot, PlcInterface plcInterface)
+    private readonly PlcBitAddress? _alive;
+
+    public PlcTestForm(string ip, short rack, short slot, PlcInterface plcInterface, string? aliveBit = null)
     {
+        _alive = PlcBitAddress.TryParse(aliveBit, out var a) ? a : null;
         _interface = plcInterface;
         _ip = ip;
         _rack = rack;
@@ -72,7 +75,7 @@ internal sealed class PlcTestForm : Form
 
         try
         {
-            var steps = await PlcDiagnostics.RunAsync(_ip, _rack, _slot, progress, default, _interface);
+            var steps = await PlcDiagnostics.RunAsync(_ip, _rack, _slot, progress, default, _interface, _alive);
             await Task.Yield(); // let the last progress report arrive
             Append("");
             Append(steps.All(s => s.Ok)

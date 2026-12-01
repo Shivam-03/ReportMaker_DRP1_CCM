@@ -19,6 +19,9 @@ public sealed class AppSettings
     /// <summary>Site merker program (PLCTags.xlsx) or PelletTester DB10/DB11 blocks.</summary>
     public Plc.PlcInterface PlcInterface { get; set; } = Plc.PlcInterface.MerkerTags;
 
+    /// <summary>Merker mode: bit that is always TRUE while the PLC runs (empty = not checked).</summary>
+    public string PlcAliveBit { get; set; } = Plc.PlcAddresses.PlcAliveBit;
+
     // ---- Folders / output
     /// <summary>Empty = default (D:\CCM_Data, or C:\CCM_Data if D: is missing).</summary>
     public string DataFolder { get; set; } = "";

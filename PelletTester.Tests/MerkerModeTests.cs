@@ -101,6 +101,42 @@ public class MerkerModeTests
         lock (states) Assert.DoesNotContain(PlcConnectionState.Online, states);
     }
 
+    [Fact]
+    public void PlcErrors_ExplainsAccessDenied8104()
+    {
+        var ex = new Exception("Received 12 bytes: '32-02-00-00-00-00-00-00-00-00-81-04', expected 154 bytes.");
+        Assert.True(PlcErrors.IsAccessDenied(ex));
+        Assert.Contains("PUT/GET", PlcErrors.Describe(ex));
+        Assert.Equal("other", PlcErrors.Describe(new Exception("other")));
+    }
+
+    [Fact]
+    public async Task Poller_AliveBitM12_MustBeTrueForOnline()
+    {
+        using var sim = new SimulatedPlcService(autoRun: false);
+        await sim.ConnectAsync(default);
+        await sim.WriteBytesAsync(PlcAddresses.MemoryArea, 0, SiteMemory(), default); // %M1.2 = FALSE
+        sim.Disconnect();
+
+        await using var poller = new PlcPoller(sim)
+        {
+            Interface = PlcInterface.MerkerTags,
+            AliveBit = PlcBitAddress.Parse(PlcAddresses.PlcAliveBit),
+            PollInterval = TimeSpan.FromMilliseconds(20),
+            ReconnectInterval = TimeSpan.FromMilliseconds(50),
+        };
+        string? lastMessage = null;
+        poller.ConnectionChanged += (_, e) => lastMessage = e.Message;
+        poller.Start();
+        await Task.Delay(400);
+        Assert.False(poller.IsOnline);
+        Assert.Contains("%M1.2 is FALSE", lastMessage);
+
+        await sim.ConnectAsync(default); // the poller closes the connection after each refused cycle
+        await sim.WriteBitAsync(PlcAddresses.MemoryArea, 1, 2, true, default); // PLC running
+        await WaitUntil(() => poller.IsOnline);
+    }
+
     private sealed class FailingReads(SimulatedPlcService sim) : IPlcService
     {
         public string Description => "x";

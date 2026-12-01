@@ -31,6 +31,9 @@ public sealed class PlcPoller : IAsyncDisposable
     /// <summary>Site merker program (default) or PelletTester DB10/DB11 blocks.</summary>
     public PlcInterface Interface { get; set; } = PlcInterface.MerkerTags;
 
+    /// <summary>Merker mode: bit that must read TRUE while the PLC program runs (%M1.2). Null = not checked.</summary>
+    public PlcBitAddress? AliveBit { get; set; }
+
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromMilliseconds(200);
     public TimeSpan HeartbeatInterval { get; set; } = TimeSpan.FromSeconds(1);
     public TimeSpan HeartbeatTimeout { get; set; } = TimeSpan.FromSeconds(5);
@@ -115,7 +118,7 @@ public sealed class PlcPoller : IAsyncDisposable
                     // Log the first failure and then every ~minute, not every retry.
                     if (_connectFailures++ % 20 == 0)
                         Logger.Warning("Connect to PLC {Plc} failed ({Count}x): {Message}", _plc.Description, _connectFailures, ex.Message);
-                    SetState(PlcConnectionState.Disconnected, $"PLC Offline ({ex.Message})");
+                    SetState(PlcConnectionState.Disconnected, $"PLC Offline ({PlcErrors.Describe(ex)})");
                     await DelayAsync(ReconnectInterval, ct).ConfigureAwait(false);
                     continue;
                 }
@@ -130,6 +133,12 @@ public sealed class PlcPoller : IAsyncDisposable
                     // No heartbeat tag in the site program: a successful read means online,
                     // a pulled cable makes the read fail / time out.
                     status = await _plc.ReadMerkerStatusAsync(ct).ConfigureAwait(false);
+                    if (AliveBit is { } alive)
+                    {
+                        var b = await _plc.ReadBytesAsync(alive.Db, alive.Byte, 1, ct).ConfigureAwait(false);
+                        if ((b[0] & (1 << alive.Bit)) == 0)
+                            throw new IOException($"PLC answers but {alive} is FALSE - PLC program not running (CPU in STOP?).");
+                    }
                 }
                 else
                 {
@@ -196,7 +205,7 @@ public sealed class PlcPoller : IAsyncDisposable
                 {
                     Logger.Debug(closeEx, "Error while closing connection");
                 }
-                SetState(PlcConnectionState.Disconnected, $"PLC Offline ({ex.Message})");
+                SetState(PlcConnectionState.Disconnected, $"PLC Offline ({PlcErrors.Describe(ex)})");
                 await DelayAsync(ReconnectInterval, ct).ConfigureAwait(false);
                 continue;
             }
