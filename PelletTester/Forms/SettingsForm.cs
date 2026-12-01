@@ -18,6 +18,7 @@ internal sealed class SettingsForm : DialogBase
     private readonly TextBox _backupFolder;
     private readonly NumericUpDown _backupHours, _backupKeep, _warnDays, _logoff;
     private readonly CheckBox _pulseEnabled, _targetEnabled;
+    private readonly ComboBox _interface;
     private readonly TextBox _targetAddress;
     private readonly TextBox _pulseAddress;
     private readonly NumericUpDown _pulseMs;
@@ -31,6 +32,9 @@ internal sealed class SettingsForm : DialogBase
         _rack = AddRow("Rack", Number(0, 7, 0, _settings.PlcRack));
         _slot = AddRow("Slot", Number(0, 31, 0, _settings.PlcSlot));
         _poll = AddRow("Poll interval (ms)", Number(50, 2000, 0, _settings.PollIntervalMs, 50));
+        _interface = AddRow("PLC program", new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList });
+        _interface.Items.AddRange(new object[] { "Site merker tags (%M, PLCTags.xlsx)", "PelletTester DB10 / DB11 blocks" });
+        _interface.SelectedIndex = _settings.PlcInterface == Core.Plc.PlcInterface.MerkerTags ? 0 : 1;
 
         AddSection("New Test -> PLC (tags Pellet_Target_N and Start_Test)");
         _targetEnabled = AddRow("Number of pellets", new CheckBox { Text = "Write the Number of Pellets to the PLC", Checked = _settings.PelletTargetEnabled });
@@ -107,6 +111,7 @@ internal sealed class SettingsForm : DialogBase
         _settings.PlcRack = (short)_rack.Value;
         _settings.PlcSlot = (short)_slot.Value;
         _settings.PollIntervalMs = (int)_poll.Value;
+        _settings.PlcInterface = _interface.SelectedIndex == 0 ? Core.Plc.PlcInterface.MerkerTags : Core.Plc.PlcInterface.DataBlocks;
         _settings.CompanyName = string.IsNullOrWhiteSpace(_company.Text) ? Core.Reports.ReportOptions.DefaultCompanyLine : _company.Text.Trim();
         _settings.AutoPrint = _autoPrint.Checked;
         _settings.IncludeChartsInPdf = _charts.Checked;

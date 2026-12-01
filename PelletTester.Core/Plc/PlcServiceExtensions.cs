@@ -19,6 +19,13 @@ public static class PlcServiceExtensions
         return MachineStatus.Decode(bytes, DateTime.Now);
     }
 
+    /// <summary>Reads %MB0..%MB135 of the site merker program.</summary>
+    public static async Task<MachineStatus> ReadMerkerStatusAsync(this IPlcService plc, CancellationToken ct = default)
+    {
+        var bytes = await plc.ReadBytesAsync(PlcAddresses.MemoryArea, PlcAddresses.MerkerReadStart, PlcAddresses.MerkerReadLength, ct).ConfigureAwait(false);
+        return MachineStatus.DecodeMerkers(bytes, DateTime.Now);
+    }
+
     /// <summary>Sets a command bit to TRUE. The PLC resets it when the command is accepted.</summary>
     public static Task SendCommandAsync(this IPlcService plc, PlcCommand command, CancellationToken ct = default) =>
         plc.WriteBitAsync(PlcAddresses.Db10, PlcAddresses.CommandByte, (int)command, true, ct);

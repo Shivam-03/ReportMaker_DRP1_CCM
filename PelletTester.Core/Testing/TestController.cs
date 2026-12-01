@@ -118,6 +118,8 @@ public sealed class TestController : IDisposable
     {
         if (State != TestState.HeaderEntered) return IsBusy ? "A test is running." : "Enter a new test first (New Test).";
         if (!_poller.IsOnline) return "PLC is offline.";
+        if (_poller.Interface == PlcInterface.MerkerTags)
+            return "With the site PLC program the machine is started by Test > New Test (Start_Test pulse %M4.2).";
         var s = _poller.LastStatus;
         if (s is null) return "No PLC status yet.";
         if (s.Running) return "Machine is already running.";

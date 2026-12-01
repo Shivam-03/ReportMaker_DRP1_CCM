@@ -46,6 +46,17 @@ public sealed record MachineStatus
     public short RawForce { get; init; }
     public short RawDiameter { get; init; }
 
+    // Site merker program values (only when FromMerkers)
+    public bool FromMerkers { get; init; }
+    public bool PreconditionsOk { get; init; }
+    public bool FractureDetected { get; init; }
+    public bool OverloadFault { get; init; }
+    public short Phase { get; init; }
+    public short PelletTarget { get; init; }
+    public float PeakWeight { get; init; }
+    public float LastCrushValue { get; init; }
+    public float NetWeight { get; init; }
+
     public bool Input(int bit) => (Inputs & (1 << bit)) != 0;
     public bool Output(int bit) => (Outputs & (1 << bit)) != 0;
 
@@ -59,6 +70,60 @@ public sealed record MachineStatus
         Complete ? "Complete" :
         Aborted ? "Aborted" :
         Ready ? "Ready" : "Not ready";
+
+    /// <summary>
+    /// Decodes %MB0..%MB135 of the site PLC program (tag table PLCTags.xlsx).
+    /// TODO [TO CONFIRM] with the PLC programmer: unit of Actual_weight (shown as force), meaning of Phase.
+    /// </summary>
+    public static MachineStatus DecodeMerkers(ReadOnlySpan<byte> m, DateTime timestamp)
+    {
+        if (m.Length < PlcAddresses.MerkerReadLength)
+            throw new ArgumentException($"Merker block must be at least {PlcAddresses.MerkerReadLength} bytes.", nameof(m));
+
+        static bool Bit(ReadOnlySpan<byte> m, int absoluteBit) => (m[absoluteBit / 8] & (1 << (absoluteBit % 8))) != 0;
+        int inputs = 0, outputs = 0;
+        for (int i = 0; i < PlcAddresses.InputNames.Length; i++)
+            if (Bit(m, PlcAddresses.M_InputsByte * 8 + i)) inputs |= 1 << i;
+        for (int i = 0; i < PlcAddresses.OutputNames.Length; i++)
+            if (Bit(m, PlcAddresses.M_OutputsFirstBit + i)) outputs |= 1 << i;
+
+        bool overload = Bit(m, PlcAddresses.M_OverloadFault);
+        bool alarm = Bit(m, PlcAddresses.M_QAlarm) || overload;
+        short phase = S7Codec.GetInt(m, PlcAddresses.MW_Phase);
+        bool complete = Bit(m, PlcAddresses.M_BatchComplete);
+
+        return new MachineStatus
+        {
+            Timestamp = timestamp,
+            FromMerkers = true,
+            CmdStart = Bit(m, PlcAddresses.M_StartTest),
+            CmdStop = Bit(m, PlcAddresses.M_StopTest),
+            Ready = Bit(m, PlcAddresses.M_PreconditionsOk) && !alarm,
+            PreconditionsOk = Bit(m, PlcAddresses.M_PreconditionsOk),
+            Running = phase != 0 && !complete,        // TODO [TO CONFIRM]: Phase 0 = idle?
+            Complete = complete,
+            AlarmActive = alarm,
+            AutoMode = Bit(m, PlcAddresses.M_SetupDone), // TODO [TO CONFIRM]: no auto-mode tag; Setup_Done shown as "Auto"
+            PumpOn = Bit(m, PlcAddresses.M_QPump),
+            FractureDetected = Bit(m, PlcAddresses.M_FractureDetected),
+            OverloadFault = overload,
+            Phase = phase,
+            PelletCounter = S7Codec.GetInt(m, PlcAddresses.MW_PelletCount),
+            PelletTarget = S7Codec.GetInt(m, PlcAddresses.MW_PelletTarget),
+            SetPelletsToTest = S7Codec.GetInt(m, PlcAddresses.MW_PelletTarget),
+            ForceDaN = S7Codec.GetReal(m, PlcAddresses.MD_ActualWeight),
+            PeakWeight = S7Codec.GetReal(m, PlcAddresses.MD_PeakWeight),
+            LastCrushValue = S7Codec.GetReal(m, PlcAddresses.MD_LastCrushValue),
+            NetWeight = S7Codec.GetReal(m, PlcAddresses.MD_NetWeight),
+            SetMinForce = S7Codec.GetReal(m, PlcAddresses.MD_MinLoadThreshold),
+            SetMaxForce = S7Codec.GetReal(m, PlcAddresses.MD_MaxLoadLimit),
+            Inputs = (ushort)inputs,
+            Outputs = (ushort)outputs,
+            // Overload_Fault -> alarm bit 5 (A006 "Force overload"); Q_Alarm alone -> bit 31 (shown as undefined alarm bit).
+            AlarmWord1 = (ushort)(overload ? 1 << 5 : 0),
+            AlarmWord2 = (ushort)(Bit(m, PlcAddresses.M_QAlarm) && !overload ? 1 << 15 : 0),
+        };
+    }
 
     /// <summary>Decodes the DB10 block read from the PLC (big-endian S7 format).</summary>
     public static MachineStatus Decode(ReadOnlySpan<byte> db10, DateTime timestamp)

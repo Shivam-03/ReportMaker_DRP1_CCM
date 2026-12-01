@@ -19,6 +19,7 @@ public sealed class PlcPoller : IAsyncDisposable
     private Task? _loop;
     private short _pcHeartbeat;
     private int _connectFailures;
+    private bool _connectedNotVerified;
 
     public PlcPoller(IPlcService plc)
     {
@@ -26,6 +27,9 @@ public sealed class PlcPoller : IAsyncDisposable
     }
 
     public IPlcService Plc => _plc;
+
+    /// <summary>Site merker program (default) or PelletTester DB10/DB11 blocks.</summary>
+    public PlcInterface Interface { get; set; } = PlcInterface.MerkerTags;
 
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromMilliseconds(200);
     public TimeSpan HeartbeatInterval { get; set; } = TimeSpan.FromSeconds(1);
@@ -91,7 +95,7 @@ public sealed class PlcPoller : IAsyncDisposable
 
         while (!ct.IsCancellationRequested)
         {
-            if (!IsOnline)
+            if (!IsOnline && !_connectedNotVerified)
             {
                 SetState(PlcConnectionState.Connecting, $"Connecting to {_plc.Description}...");
                 try
@@ -100,7 +104,7 @@ public sealed class PlcPoller : IAsyncDisposable
                     lastPlcHeartbeat = null;
                     _connectFailures = 0;
                     heartbeatWatch.Restart();
-                    SetState(PlcConnectionState.Online, $"PLC Online {_plc.Description}");
+                    _connectedNotVerified = true;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -120,21 +124,31 @@ public sealed class PlcPoller : IAsyncDisposable
             var cycle = Stopwatch.StartNew();
             try
             {
-                var status = await _plc.ReadStatusAsync(ct).ConfigureAwait(false);
-
-                // PLC heartbeat watchdog
-                if (lastPlcHeartbeat != status.PlcHeartbeat)
+                MachineStatus status;
+                if (Interface == PlcInterface.MerkerTags)
                 {
-                    lastPlcHeartbeat = status.PlcHeartbeat;
-                    heartbeatWatch.Restart();
+                    // No heartbeat tag in the site program: a successful read means online,
+                    // a pulled cable makes the read fail / time out.
+                    status = await _plc.ReadMerkerStatusAsync(ct).ConfigureAwait(false);
                 }
-                else if (heartbeatWatch.Elapsed > HeartbeatTimeout)
+                else
                 {
-                    throw new TimeoutException($"PLC heartbeat has not changed for {HeartbeatTimeout.TotalSeconds:0} s.");
+                    status = await _plc.ReadStatusAsync(ct).ConfigureAwait(false);
+
+                    // PLC heartbeat watchdog
+                    if (lastPlcHeartbeat != status.PlcHeartbeat)
+                    {
+                        lastPlcHeartbeat = status.PlcHeartbeat;
+                        heartbeatWatch.Restart();
+                    }
+                    else if (heartbeatWatch.Elapsed > HeartbeatTimeout)
+                    {
+                        throw new TimeoutException($"PLC heartbeat has not changed for {HeartbeatTimeout.TotalSeconds:0} s.");
+                    }
                 }
 
-                // PC heartbeat
-                if (pcHeartbeatWatch.Elapsed >= HeartbeatInterval)
+                // PC heartbeat (DB10 only)
+                if (Interface == PlcInterface.DataBlocks && pcHeartbeatWatch.Elapsed >= HeartbeatInterval)
                 {
                     pcHeartbeatWatch.Restart();
                     _pcHeartbeat = unchecked((short)(_pcHeartbeat + 1));
@@ -142,6 +156,11 @@ public sealed class PlcPoller : IAsyncDisposable
                 }
 
                 LastStatus = status;
+                if (_connectedNotVerified)
+                {
+                    _connectedNotVerified = false;
+                    SetState(PlcConnectionState.Online, $"PLC Online {_plc.Description}");
+                }
                 foreach (var handler in _statusHandlers)
                 {
                     try
@@ -168,6 +187,7 @@ public sealed class PlcPoller : IAsyncDisposable
             {
                 Logger.Warning(ex, "PLC communication error - disconnecting");
                 LastStatus = null;
+                _connectedNotVerified = false;
                 try
                 {
                     _plc.Disconnect();

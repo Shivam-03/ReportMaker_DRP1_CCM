@@ -249,7 +249,9 @@ internal sealed class LiveTestPanel : UserControl
         }
 
         _force.Text = status.ForceDaN.ToString("0.0", c) + " daN";
-        _liveExtra.Text = $"Position {status.PositionMm.ToString("0.00", c)} mm   Pressure {status.PressureBar.ToString("0.0", c)} bar";
+        _liveExtra.Text = status.FromMerkers
+            ? $"Peak {status.PeakWeight.ToString("0.0", c)}  Last crush {status.LastCrushValue.ToString("0.0", c)}  Phase {status.Phase}  Count {status.PelletCounter}/{status.PelletTarget}"
+            : $"Position {status.PositionMm.ToString("0.00", c)} mm   Pressure {status.PressureBar.ToString("0.0", c)} bar";
         _lampReady.On = status.Ready;
         _lampRunning.On = status.Running;
         _lampAuto.On = status.AutoMode;

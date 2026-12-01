@@ -12,8 +12,11 @@ internal sealed class PlcTestForm : Form
     private readonly short _rack;
     private readonly short _slot;
 
-    public PlcTestForm(string ip, short rack, short slot)
+    private readonly PlcInterface _interface;
+
+    public PlcTestForm(string ip, short rack, short slot, PlcInterface plcInterface)
     {
+        _interface = plcInterface;
         _ip = ip;
         _rack = rack;
         _slot = slot;
@@ -57,7 +60,7 @@ internal sealed class PlcTestForm : Form
     {
         _run.Enabled = false;
         _output.Clear();
-        Append($"Testing PLC {_ip}  (rack {_rack}, slot {_slot})  {DateTime.Now:G}");
+        Append($"Testing PLC {_ip}  (rack {_rack}, slot {_slot}, {(_interface == PlcInterface.MerkerTags ? "site merker tags" : "DB10/DB11 blocks")})  {DateTime.Now:G}");
         Append("");
 
         var progress = new Progress<PlcDiagnosticStep>(step =>
@@ -69,7 +72,7 @@ internal sealed class PlcTestForm : Form
 
         try
         {
-            var steps = await PlcDiagnostics.RunAsync(_ip, _rack, _slot, progress);
+            var steps = await PlcDiagnostics.RunAsync(_ip, _rack, _slot, progress, default, _interface);
             await Task.Yield(); // let the last progress report arrive
             Append("");
             Append(steps.All(s => s.Ok)

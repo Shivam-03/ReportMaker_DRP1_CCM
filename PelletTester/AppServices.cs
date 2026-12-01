@@ -87,6 +87,7 @@ internal sealed class AppServices : IAsyncDisposable
         var poller = new PlcPoller(plc)
         {
             PollInterval = TimeSpan.FromMilliseconds(Math.Clamp(settings.PollIntervalMs, 50, 2000)),
+            Interface = settings.PlcInterface,
         };
 
         // alarms.json: editable copy in %ProgramData%\PelletTester, created from the one next to the exe.

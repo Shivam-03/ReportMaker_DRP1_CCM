@@ -35,8 +35,8 @@ internal sealed class IoDiagnosticsForm : Form
         }
 
         var top = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
-        top.Controls.Add(Column("Inputs (DB10.DBW46)", PlcAddresses.InputNames, UiTheme.Green, out _inputs));
-        top.Controls.Add(Column("Outputs (DB10.DBW48)", PlcAddresses.OutputNames, UiTheme.Amber, out _outputs));
+        top.Controls.Add(Column("Inputs (%M2.0 - %M3.0 / DB10.DBW46)", PlcAddresses.InputNames, UiTheme.Green, out _inputs));
+        top.Controls.Add(Column("Outputs (%M3.1 - %M4.0 / DB10.DBW48)", PlcAddresses.OutputNames, UiTheme.Amber, out _outputs));
 
         _raw = new Label { Dock = DockStyle.Bottom, Height = 60, Font = new Font("Consolas", 11f), Padding = new Padding(10, 6, 0, 0) };
         var close = UiTheme.BigButton("Close", null, 110);
@@ -60,7 +60,10 @@ internal sealed class IoDiagnosticsForm : Form
         for (int i = 0; i < _outputs.Length; i++) _outputs[i].On = s?.Output(i) == true;
         _raw.Text = s is null
             ? "PLC offline"
-            : $"A/D converter:  Force {s.RawForce,6} div   Diameter {s.RawDiameter,6} div{Environment.NewLine}" +
-              $"Live:           Force {s.ForceDaN,8:0.0} daN   Position {s.PositionMm:0.00} mm   Pressure {s.PressureBar:0.0} bar";
+            : s.FromMerkers
+                ? $"Actual_weight {s.ForceDaN,8:0.0}   Net_weight {s.NetWeight:0.0}   Peak_Weight {s.PeakWeight:0.0}   Last_Crush_Value {s.LastCrushValue:0.0}{Environment.NewLine}" +
+                  $"Phase {s.Phase}   Pellet_count {s.PelletCounter} / Pellet_Target_N {s.PelletTarget}   Preconditions_ok {s.PreconditionsOk}   Overload {s.OverloadFault}"
+                : $"A/D converter:  Force {s.RawForce,6} div   Diameter {s.RawDiameter,6} div{Environment.NewLine}" +
+                  $"Live:           Force {s.ForceDaN,8:0.0} daN   Position {s.PositionMm:0.00} mm   Pressure {s.PressureBar:0.0} bar";
     }
 }

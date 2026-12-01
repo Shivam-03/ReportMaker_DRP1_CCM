@@ -160,7 +160,7 @@ internal sealed class MainForm : Form
         mDiag.DropDownItems.Add(new ToolStripMenuItem("C&onfiguration...", null, async (_, _) => await ShowConfigurationAsync()));
         mDiag.DropDownItems.Add(new ToolStripMenuItem("&Test PLC connection...", null, (_, _) =>
         {
-            using var f = new PlcTestForm(_settings.PlcIp, _settings.PlcRack, _settings.PlcSlot);
+            using var f = new PlcTestForm(_settings.PlcIp, _settings.PlcRack, _settings.PlcSlot, _settings.PlcInterface);
             f.ShowDialog(this);
         }));
         mDiag.DropDownItems.Add(new ToolStripMenuItem("&PLC setup checklist...", null, (_, _) => ShowPlcChecklist()));
@@ -978,7 +978,8 @@ internal sealed class MainForm : Form
 
         var old = _settings;
         var updated = form.Settings;
-        bool restart = old.PlcIp != updated.PlcIp
+        bool restart = old.PlcInterface != updated.PlcInterface
+                       || old.PlcIp != updated.PlcIp
                        || old.PlcRack != updated.PlcRack
                        || old.PlcSlot != updated.PlcSlot
                        || old.PollIntervalMs != updated.PollIntervalMs

@@ -26,6 +26,7 @@ public sealed class TestControllerTests : IAsyncLifetime
         {
             PollInterval = TimeSpan.FromMilliseconds(20),
             ReconnectInterval = TimeSpan.FromMilliseconds(100),
+            Interface = PlcInterface.DataBlocks,
         };
         _controller = new TestController(_poller, _store, _alarms);
         _poller.Start();

@@ -50,6 +50,11 @@ Then run **Help → Test PLC connection** in PelletTester.
 
 ## Current PLC tag table on site (M memory)
 
+PelletTester's default **PLC program = Site merker tags** (Tools > Settings): it reads %MB0..%MB135 every 200 ms and shows
+**PLC Online** as soon as the PLC answers (no heartbeat tag needed). Live values: Actual_weight, Pellet_count / Pellet_Target_N,
+Peak_Weight, Last_Crush_Value, Phase; lamps: Preconditions_ok (Ready), Q_pump, Q_Alarm / Overload_Fault (Alarm);
+Diagnostics > Inputs and Outputs: I_* and Q_* merkers.
+
 The PLC program on site (PLCTags.xlsx, Dec 2026) uses merkers. PelletTester uses:
 
 | Tag | Address | Used by PelletTester |

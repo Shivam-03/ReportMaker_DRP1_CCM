@@ -19,7 +19,7 @@ public sealed record PlcDiagnosticStep(string Name, bool Ok, string Detail, stri
 public static class PlcDiagnostics
 {
     public static async Task<List<PlcDiagnosticStep>> RunAsync(string ip, short rack, short slot,
-        IProgress<PlcDiagnosticStep>? progress = null, CancellationToken ct = default)
+        IProgress<PlcDiagnosticStep>? progress = null, CancellationToken ct = default, PlcInterface plcInterface = PlcInterface.DataBlocks)
     {
         var steps = new List<PlcDiagnosticStep>();
         bool Add(PlcDiagnosticStep step)
@@ -76,6 +76,28 @@ public static class PlcDiagnostics
                 "Port 102 is open but the S7 connection is refused. For S7-1200 use rack 0, slot 1 (or slot 0). " +
                 "In TIA Portal: CPU properties > Protection & Security > Connection mechanisms > tick " +
                 "\"Permit access with PUT/GET communication from remote partner\", access level Full access, then download."));
+            return steps;
+        }
+
+        if (plcInterface == PlcInterface.MerkerTags)
+        {
+            // Site program: read the merker tags %MB0..%MB135 (no heartbeat tag).
+            try
+            {
+                var m = await plc.ReadBytesAsync(PlcAddresses.MemoryArea, PlcAddresses.MerkerReadStart, PlcAddresses.MerkerReadLength, ct).ConfigureAwait(false);
+                Add(new PlcDiagnosticStep($"Read merkers %MB0..%MB{PlcAddresses.MerkerReadLength - 1}", true, "OK"));
+                var s = Models.MachineStatus.DecodeMerkers(m, DateTime.Now);
+                Add(new PlcDiagnosticStep("Site tags", true,
+                    $"Preconditions_ok={s.PreconditionsOk} Q_pump={s.PumpOn} Phase={s.Phase} Pellet_Target_N={s.PelletTarget} " +
+                    $"Pellet_count={s.PelletCounter} Actual_weight={s.ForceDaN:0.0} Last_Crush_Value={s.LastCrushValue:0.0} " +
+                    $"Batch_Complete={s.Complete} Overload_Fault={s.OverloadFault}"));
+            }
+            catch (Exception ex)
+            {
+                Add(new PlcDiagnosticStep($"Read merkers %MB0..%MB{PlcAddresses.MerkerReadLength - 1}", false, Message(ex),
+                    "The PLC refuses to read the merker area. Enable PUT/GET in the CPU properties and download, " +
+                    "or check that the CPU has at least 136 merker bytes."));
+            }
             return steps;
         }
 

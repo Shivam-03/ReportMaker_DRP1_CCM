@@ -16,6 +16,9 @@ public sealed class AppSettings
     public short PlcSlot { get; set; } = 1;
     public int PollIntervalMs { get; set; } = 200;
 
+    /// <summary>Site merker program (PLCTags.xlsx) or PelletTester DB10/DB11 blocks.</summary>
+    public Plc.PlcInterface PlcInterface { get; set; } = Plc.PlcInterface.MerkerTags;
+
     // ---- Folders / output
     /// <summary>Empty = default (D:\CCM_Data, or C:\CCM_Data if D: is missing).</summary>
     public string DataFolder { get; set; } = "";

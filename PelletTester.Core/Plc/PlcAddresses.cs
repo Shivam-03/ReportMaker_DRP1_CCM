@@ -26,6 +26,34 @@ public static class PlcAddresses
     public const string PelletTargetWord = "%MW122";
 
     // ----------------------------------------------------------------------------------------
+    // Site PLC program (PLCTags.xlsx, merker tags) - read in one block %MB0..%MB135
+    // ----------------------------------------------------------------------------------------
+    public const int MerkerReadStart = 0;
+    public const int MerkerReadLength = 136;
+
+    public const int M_InputsByte = 2;          // I_SuperiorLimit %M2.0 .. I_EmergencySwitch %M3.0 (9 bits from %M2.0)
+    public const int M_OutputsFirstBit = 3 * 8 + 1; // Q_VibratoryFeeder %M3.1 .. Q_Alarm %M4.0 (8 bits)
+    public const int M_QAlarm = 4 * 8 + 0;      // %M4.0
+    public const int M_PreconditionsOk = 4 * 8 + 1; // %M4.1
+    public const int M_StartTest = 4 * 8 + 2;   // %M4.2
+    public const int M_StopTest = 4 * 8 + 3;    // %M4.3
+    public const int M_QPump = 4 * 8 + 5;       // %M4.5
+    public const int M_SetupDone = 5 * 8 + 1;   // %M5.1
+    public const int M_BatchComplete = 5 * 8 + 3; // %M5.3
+    public const int M_FractureDetected = 5 * 8 + 4; // %M5.4
+    public const int M_OverloadFault = 5 * 8 + 5; // %M5.5
+    public const int MD_ActualWeight = 100;     // Real
+    public const int MW_PelletCount = 104;      // Int
+    public const int MD_PeakWeight = 106;       // Real
+    public const int MD_MinLoadThreshold = 110; // Real
+    public const int MD_MaxLoadLimit = 114;     // Real
+    public const int MW_Phase = 120;            // Int
+    public const int MW_PelletTarget = 122;     // Int
+    public const int MD_LastCrushValue = 124;   // Real
+    public const int MD_TareOffset = 128;       // Real
+    public const int MD_NetWeight = 132;        // Real
+
+    // ----------------------------------------------------------------------------------------
     // DB10 "PC_Comm" - commands, status, live values, setpoints
     // ----------------------------------------------------------------------------------------
     public const int Db10 = 10;
