@@ -48,6 +48,12 @@ Then run **Help → Test PLC connection** in PelletTester.
 - **Alarms**: alarm bits in `AlarmWord1` / `AlarmWord2` as listed in `alarms.json`.
 - **PC watchdog (optional)**: if `PC_Heartbeat` does not change for 5 s, raise alarm A014 (bit 13).
 
+## Tag list for full functionality
+
+- `PelletTester_PLC_Tag_List.xlsx` – every tag the software needs: already used, existing but not used yet, and NEW tags
+  (priority Must / Should / Nice) plus the PLC rules sheet.
+- `PelletTester_NEW_PLC_Tags_import.xlsx` – only the NEW tags in the TIA Portal tag-table format (PLC tags > Import).
+
 ## Current PLC tag table on site (M memory)
 
 PelletTester's default **PLC program = Site merker tags** (Tools > Settings): it reads %MB0..%MB135 every 200 ms and shows
