@@ -18,7 +18,7 @@ internal sealed class TestHeaderForm : DialogBase
     private readonly NumericUpDown _pellets;
     private readonly ComboBox _pelletType;
 
-    public TestHeaderForm(AppSettings settings) : base("New Test", 620)
+    public TestHeaderForm(AppSettings settings) : base("New Test", 860)
     {
         _identification = AddRow("Identification *", new TextBox { MaxLength = 60, CharacterCasing = CharacterCasing.Upper });
         _sample = AddRow("Sample", new TextBox { MaxLength = 30, Text = settings.LastSampleId, CharacterCasing = CharacterCasing.Upper });
@@ -32,7 +32,7 @@ internal sealed class TestHeaderForm : DialogBase
         _timeOfSample = AddRow("Sample Time", new DateTimePicker { Format = DateTimePickerFormat.Time, ShowUpDown = true, Value = DateTime.Now });
 
         // Operator starts empty; names typed before are in the list, and "Remove" deletes the selected one from it.
-        _operator = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 30, Width = 260 };
+        _operator = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 30, Width = 420 };
         _operator.Items.AddRange(settings.OperatorHistory.Cast<object>().ToArray());
         var removeOperator = new Button { Text = "Remove from list", AutoSize = true, Height = 30 };
         removeOperator.Click += (_, _) =>
@@ -59,6 +59,12 @@ internal sealed class TestHeaderForm : DialogBase
         _unit.Items.AddRange(StrengthUnits.All.Cast<object>().ToArray());
         _unit.SelectedItem = StrengthUnits.Normalize(settings.LastUnit);
         AddRow("Date of Test", new Label { Text = "Set automatically when the test starts", ForeColor = Color.DimGray, TextAlign = ContentAlignment.MiddleLeft });
+
+        // Bigger dialog: larger font and taller rows for the lab touch screen.
+        Font = PelletTester.Controls.UiTheme.UiFont(12f);
+        Table.ColumnStyles[0].Width = 230;
+        foreach (Control c in Table.Controls)
+            if (c is not Label) c.MinimumSize = new Size(0, 34);
 
         Shown += (_, _) => _identification.Focus();
     }
