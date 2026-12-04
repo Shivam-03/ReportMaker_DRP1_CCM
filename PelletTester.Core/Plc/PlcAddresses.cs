@@ -38,7 +38,7 @@ public static class PlcAddresses
     // Site PLC program (PLCTags.xlsx, merker tags) - read in one block %MB0..%MB135
     // ----------------------------------------------------------------------------------------
     public const int MerkerReadStart = 0;
-    public const int MerkerReadLength = 136;
+    public const int MerkerReadLength = 192; // %MB0..%MB191: site tags + the new tags of PelletTester_PLC_Tag_List.xlsx
 
     public const int M_InputsByte = 2;          // I_SuperiorLimit %M2.0 .. I_EmergencySwitch %M3.0 (9 bits from %M2.0)
     public const int M_OutputsFirstBit = 3 * 8 + 1; // Q_VibratoryFeeder %M3.1 .. Q_Alarm %M4.0 (8 bits)
@@ -61,6 +61,20 @@ public static class PlcAddresses
     public const int MD_LastCrushValue = 124;   // Real
     public const int MD_TareOffset = 128;       // Real
     public const int MD_NetWeight = 132;        // Real
+
+    // New tags (plc/PelletTester_PLC_Tag_List.xlsx). Until the PLC programmer adds them they read 0 / FALSE.
+    public const int M_TestRunning = 6 * 8 + 0;   // %M6.0
+    public const int M_TestAborted = 6 * 8 + 1;   // %M6.1
+    public const int M_AutoMode = 6 * 8 + 2;      // %M6.2
+    public const int MW_PlcHeartbeat = 140;       // Int
+    public const int MW_AlarmWord1 = 144;         // Word
+    public const int MW_AlarmWord2 = 146;         // Word
+    public const int MW_RawForce = 148;           // Int
+    public const int MW_RawDiameter = 150;        // Int
+    public const int MD_ActualPosition = 152;     // Real mm
+    public const int MD_InitialDiameter = 156;    // Real mm  (current pellet)
+    public const int MD_Deformation = 160;        // Real mm  (last pellet)
+    public const int MD_HydraulicPressure = 164;  // Real bar
 
     // ----------------------------------------------------------------------------------------
     // DB10 "PC_Comm" - commands, status, live values, setpoints

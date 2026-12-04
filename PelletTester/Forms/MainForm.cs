@@ -50,11 +50,9 @@ internal sealed class MainForm : Form
     private ToolStripMenuItem _miSave = null!, _miSaveAs = null!, _miCsv = null!, _miPdf = null!, _miPrint = null!, _miPreview = null!;
     private ToolStripMenuItem _miExcel = null!, _miLims = null!, _miParameters = null!, _miSettings = null!, _miUsers = null!, _miAudit = null!;
 
-    // Automatic log-off and backup
-    private DateTime _lastActivity = DateTime.Now;
+    // Automatic backup
     private DateTime _lastBackupCheck = DateTime.MinValue;
     private bool _backupRunning;
-    private bool _loggingOff;
 
     private readonly System.Windows.Forms.Timer _uiTimer = new() { Interval = 500 };
     private bool _flash;
@@ -76,8 +74,6 @@ internal sealed class MainForm : Form
 
         BuildLayout();
 
-        // Any mouse / keyboard input counts as activity for the automatic log-off.
-        Application.AddMessageFilter(new ActivityFilter(() => _lastActivity = DateTime.Now));
         _historyPanel.OpenRequested += (_, path) => OpenTestFile(path);
         _historyPanel.ExportRequested += (_, list) => ExportHistoryExcel(list);
         _stsMaint.Click += (_, _) => ShowMaintenance();
@@ -195,7 +191,6 @@ internal sealed class MainForm : Form
             using var f = new ChangePasswordForm(AppSession.Users, AppSession.User, requireCurrent: true);
             if (f.ShowDialog(this) == DialogResult.OK) _services.Audit.Write("Password changed");
         }));
-        mTools.DropDownItems.Add(new ToolStripMenuItem("&Log off / switch user", null, (_, _) => LogOff("Log off")));
         mTools.DropDownItems.Add(new ToolStripSeparator());
         mTools.DropDownItems.Add(new ToolStripSeparator());
         mTools.DropDownItems.Add(new ToolStripMenuItem("Open &data folder", null, (_, _) => OpenFolder(_services.Folders.Root)));
@@ -461,14 +456,6 @@ internal sealed class MainForm : Form
 
         if (_services is null) return;
 
-        // Automatic log-off (never while a test is running).
-        if (_settings.AutoLogoffMinutes > 0 && !_services.Controller.IsBusy && !_loggingOff
-            && DateTime.Now - _lastActivity > TimeSpan.FromMinutes(_settings.AutoLogoffMinutes)
-            && OwnedForms.Length == 0 && ActiveForm == this)
-        {
-            LogOff("Automatic log-off (inactivity)");
-        }
-
         // Automatic backup: check every 10 minutes.
         if (_settings.BackupIntervalHours > 0 && DateTime.Now - _lastBackupCheck > TimeSpan.FromMinutes(10))
         {
@@ -519,7 +506,12 @@ internal sealed class MainForm : Form
         if (!ConfirmDiscardUnsaved()) return;
 
         using var form = new TestHeaderForm(_settings);
-        if (form.ShowDialog(this) != DialogResult.OK) return;
+        var answer = form.ShowDialog(this);
+        if (answer != DialogResult.OK)
+        {
+            SaveSettings(); // keep names removed from the Client / Operator lists
+            return;
+        }
 
         _settings.RememberHeader(form.Header);
         SaveSettings();
@@ -546,7 +538,15 @@ internal sealed class MainForm : Form
         UpdateCommands();
 
         // Number of pellets to "Pellet_Target_N" (%MW122), then one pulse on "Start_Test" (%M4.2).
-        await SendNewTestToPlcAsync(form.Header.NumberOfPellets);
+        bool sent = await SendNewTestToPlcAsync(form.Header.NumberOfPellets);
+        if (sent && _settings.PlcInterface == PlcInterface.MerkerTags && _services.Controller.Current is { } rec)
+        {
+            rec.CreatedBy = AppSession.UserName;
+            rec.Calibration = _services.Maintenance.Snapshot(DateTime.Now);
+            await _services.Controller.BeginMerkerTestAsync(_services.Poller.LastStatus);
+            _live.ShowRecord(rec);
+            _services.Audit.Write("Test started", $"{rec.Header.Identification} / {rec.Header.SampleId}, {rec.Header.NumberOfPellets} pellets");
+        }
     }
 
     private bool _pulseRunning;
@@ -563,24 +563,24 @@ internal sealed class MainForm : Form
     /// once (Start_Test %M4.2: TRUE, wait, FALSE). Uses its own short S7 connection, so it works even when the PLC program
     /// has no DB10 communication block.
     /// </summary>
-    private async Task SendNewTestToPlcAsync(int pellets)
+    private async Task<bool> SendNewTestToPlcAsync(int pellets)
     {
-        if (_pulseRunning) return;
+        if (_pulseRunning) return false;
         PlcWordAddress? target = null;
         PlcBitAddress? pulse = null;
         if (_settings.PelletTargetEnabled && !PlcWordAddress.TryParse(_settings.PelletTargetAddress, out target))
         {
             MessageBox.Show(this, $"Number of pellets address \"{_settings.PelletTargetAddress}\" is not valid (Tools > Settings).",
                 "New Test", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
+            return false;
         }
         if (_settings.StartPulseEnabled && !PlcBitAddress.TryParse(_settings.StartPulseAddress, out pulse))
         {
             MessageBox.Show(this, $"Start pulse address \"{_settings.StartPulseAddress}\" is not valid (Tools > Settings).",
                 "New Test", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
+            return false;
         }
-        if (target is null && pulse is null) return;
+        if (target is null && pulse is null) return true;
 
         _pulseRunning = true;
         _tbNew.Enabled = false;
@@ -599,6 +599,7 @@ internal sealed class MainForm : Form
             await PlcPulse.SendNewTestAsync(plc, target, pellets, pulse, width);
             _services.Audit.Write("New test sent to PLC", what);
             _stsFile.Text = "Sent to PLC: " + what;
+            return true;
         }
         catch (Exception ex)
         {
@@ -609,6 +610,7 @@ internal sealed class MainForm : Form
                 what + Environment.NewLine + Environment.NewLine + ex.Message + Environment.NewLine + Environment.NewLine +
                 "Check the PLC connection (Diagnostics > Test PLC connection), then repeat Test > New Test.",
                 "New Test", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
         }
         finally
         {
@@ -1252,50 +1254,6 @@ internal sealed class MainForm : Form
         }
     }
 
-    /// <summary>Log off: the window is locked until a user logs in. A running test continues.</summary>
-    private void LogOff(string reason)
-    {
-        if (_loggingOff) return;
-        _loggingOff = true;
-        try
-        {
-            _services.Audit.Write(reason);
-            var last = AppSession.UserName;
-            AppSession.User = null;
-            UpdateCommands();
-            Hide();
-            while (true)
-            {
-                using var login = new LoginForm(AppSession.Users, last);
-                login.LoginFailed += (_, e) => _services.Audit.Write("Login failed", $"{e.User}: {e.Result}", user: e.User);
-                if (login.ShowDialog() == DialogResult.OK && login.User is not null)
-                {
-                    AppSession.User = login.User;
-                    break;
-                }
-                if (!_services.Controller.IsBusy)
-                {
-                    _closingConfirmed = false;
-                    Show();
-                    AppSession.User = null;
-                    Close();
-                    return;
-                }
-                MessageBox.Show("A test is running - the program cannot be closed now. Please log in.", "PelletTester");
-            }
-            _services.Audit.CurrentUser = AppSession.UserName;
-            _services.Audit.Write("Login");
-            _stsUser.Text = "User: " + AppSession.UserName + $" ({AppSession.User!.Role})";
-            _lastActivity = DateTime.Now;
-            Show();
-            UpdateCommands();
-        }
-        finally
-        {
-            _loggingOff = false;
-        }
-    }
-
     // =====================================================================================================
     // Startup / shutdown
     // =====================================================================================================
@@ -1373,23 +1331,5 @@ internal sealed class MainForm : Form
             Log.Warning(ex, "Error during shutdown");
         }
         Close();
-    }
-}
-
-/// <summary>Records mouse / keyboard activity for the automatic log-off.</summary>
-internal sealed class ActivityFilter : IMessageFilter
-{
-    private readonly Action _onActivity;
-
-    public ActivityFilter(Action onActivity)
-    {
-        _onActivity = onActivity;
-    }
-
-    public bool PreFilterMessage(ref Message m)
-    {
-        // WM_KEYDOWN, WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MOUSEMOVE, WM_MOUSEWHEEL
-        if (m.Msg is 0x0100 or 0x0201 or 0x0204 or 0x0200 or 0x020A) _onActivity();
-        return false;
     }
 }

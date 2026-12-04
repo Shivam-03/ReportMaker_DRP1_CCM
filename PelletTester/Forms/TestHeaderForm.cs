@@ -31,9 +31,23 @@ internal sealed class TestHeaderForm : DialogBase
         _dateOfSample = AddRow("Sample Date", new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Now });
         _timeOfSample = AddRow("Sample Time", new DateTimePicker { Format = DateTimePickerFormat.Time, ShowUpDown = true, Value = DateTime.Now });
 
-        _operator = AddRow("Operator *", new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 30 });
+        // Operator starts empty; names typed before are in the list, and "Remove" deletes the selected one from it.
+        _operator = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 30, Width = 260 };
         _operator.Items.AddRange(settings.OperatorHistory.Cast<object>().ToArray());
-        _operator.Text = settings.LastOperator;
+        var removeOperator = new Button { Text = "Remove from list", AutoSize = true, Height = 30 };
+        removeOperator.Click += (_, _) =>
+        {
+            var name = _operator.Text.Trim();
+            if (name.Length == 0) return;
+            settings.OperatorHistory.RemoveAll(o => string.Equals(o, name, StringComparison.OrdinalIgnoreCase));
+            if (string.Equals(settings.LastOperator, name, StringComparison.OrdinalIgnoreCase)) settings.LastOperator = "";
+            _operator.Items.Clear();
+            _operator.Items.AddRange(settings.OperatorHistory.Cast<object>().ToArray());
+            _operator.Text = "";
+        };
+        var operatorRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+        operatorRow.Controls.AddRange(new Control[] { _operator, removeOperator });
+        AddRow("Operator *", operatorRow);
 
         _pellets = AddRow("Number of Pellets", Number(TestHeader.MinPellets, TestHeader.MaxPellets, 0, settings.LastNumberOfPellets));
 

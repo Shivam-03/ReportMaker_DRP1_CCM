@@ -30,8 +30,8 @@ The PLC must allow PUT/GET access and DB10 / DB11 must be **non-optimized** — 
    - `%ProgramData%\PelletTester\alarms.json` – alarm texts (editable, restart the program after editing)
    - Data folder `D:\CCM_Data` (or `C:\CCM_Data` if there is no D: drive) with `Tests`, `Reports`, `Alarms`, `Logs`
    - `%ProgramData%\PelletTester\users.json` and `maintenance.json` – user accounts and calibration / maintenance plan
-2. Log in as **`admin`** / **`ccm1234`**. The program asks for a new password. Then create the lab users in
-   *Tools → Users* (roles Operator, Supervisor, Administrator).
+2. There is no login: the program opens directly (as the administrator account). User accounts in *Tools → Users*
+   are kept for the audit trail. Diagnostics → Inputs and Outputs asks for the diagnostics password (default `ccm1234`).
 3. *Tools → Settings…* (Administrator):
    - PLC IP / rack 0 / slot 1
    - data folder, header line for the report, auto print, charts in PDF

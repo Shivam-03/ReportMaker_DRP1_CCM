@@ -36,19 +36,14 @@ internal static class Program
             e.SetObserved();
         };
 
-        // Login (user accounts with roles, see Tools > Users). Failed attempts go to the audit trail.
+        // No login at start-up: the program runs as the administrator account (Tools > Users still manages accounts).
         var audit = new Core.Security.AuditTrail(folders.Audit);
-        Core.Security.UserAccount? user;
+        Core.Security.UserAccount user;
         try
         {
-            using var login = new LoginForm(AppSession.Users, settings.LastLoginUser);
-            login.LoginFailed += (_, e) => audit.Write("Login failed", e.Result.ToString(), user: e.User);
-            if (login.ShowDialog() != DialogResult.OK || login.User is null)
-            {
-                Log.CloseAndFlush();
-                return;
-            }
-            user = login.User;
+            var users = AppSession.Users.Users;
+            user = users.FirstOrDefault(u => u.Active && u.Role == Core.Security.UserRole.Administrator)
+                   ?? users.First(u => u.Active);
         }
         catch (Exception ex)
         {
@@ -59,16 +54,7 @@ internal static class Program
             return;
         }
         AppSession.User = user;
-        audit.Write("Login", $"{user.Role}", user: user.UserName);
-        settings.LastLoginUser = user.UserName;
-        try
-        {
-            settingsStore.Save(settings);
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "Cannot save settings");
-        }
+        audit.Write("Program started", "no login", user: user.UserName);
 
         try
         {

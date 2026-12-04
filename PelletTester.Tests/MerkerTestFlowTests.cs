@@ -1,0 +1,139 @@
+using PelletTester.Core.Models;
+using PelletTester.Core.Plc;
+using PelletTester.Core.Storage;
+using PelletTester.Core.Testing;
+
+namespace PelletTester.Tests;
+
+/// <summary>Site PLC program (merker tags): the PC collects one pellet per Pellet_count increase.</summary>
+public sealed class MerkerTestFlowTests : IAsyncLifetime
+{
+    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("pt-merker-");
+    private readonly SimulatedPlcService _sim = new(autoRun: false);
+    private PlcPoller _poller = null!;
+    private TestController _controller = null!;
+    private TestFileStore _store = null!;
+
+    public async Task InitializeAsync()
+    {
+        var folders = new DataFolders(_dir.FullName);
+        folders.EnsureCreated();
+        _store = new TestFileStore(folders);
+        _poller = new PlcPoller(_sim)
+        {
+            Interface = PlcInterface.MerkerTags,
+            PollInterval = TimeSpan.FromMilliseconds(20),
+            ReconnectInterval = TimeSpan.FromMilliseconds(50),
+        };
+        _controller = new TestController(_poller, _store);
+        _poller.Start();
+        await WaitUntil(() => _poller.IsOnline && _poller.LastStatus is not null);
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _poller.DisposeAsync();
+        _controller.Dispose();
+        _sim.Dispose();
+        _dir.Delete(true);
+    }
+
+    // ---- the "PLC": write the tags like the site program does
+    private async Task Real(int offset, float v)
+    {
+        var b = new byte[4];
+        S7Codec.SetReal(b, 0, v);
+        await _sim.WriteBytesAsync(PlcAddresses.MemoryArea, offset, b, default);
+    }
+
+    private Task Int(int offset, short v) => _sim.WriteBytesAsync(PlcAddresses.MemoryArea, offset, S7Codec.Int(v), default);
+
+    private Task Bit(int absoluteBit, bool v) =>
+        _sim.WriteBitAsync(PlcAddresses.MemoryArea, absoluteBit / 8, absoluteBit % 8, v, default);
+
+    /// <summary>One pellet: values first, then Pellet_count := n (rule 4 of the tag list).</summary>
+    private async Task CrushPellet(short n, float strength, float diameter, float deformation)
+    {
+        await Real(PlcAddresses.MD_LastCrushValue, strength);
+        await Real(PlcAddresses.MD_InitialDiameter, diameter);
+        await Real(PlcAddresses.MD_Deformation, deformation);
+        await Int(PlcAddresses.MW_PelletCount, n);
+        int seen = _controller.Current!.Results.Count;
+        await WaitUntil(() => _controller.Current!.Results.Count > seen || _controller.State != TestState.Running);
+    }
+
+    private static TestHeader Header(int n) => new() { Identification = "SITE", Operator = "OP", NumberOfPellets = n };
+
+    [Fact]
+    public async Task TenPellets_AreStoredWithStrengthDiameterDeformation_ThenCompleted()
+    {
+        await Int(PlcAddresses.MW_PelletCount, 7); // left over from the previous batch
+        await WaitUntil(() => _poller.LastStatus!.PelletCounter == 7);
+
+        var finished = new TaskCompletionSource<TestFinishedInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _controller.TestFinished += (_, i) => finished.TrySetResult(i);
+
+        _controller.NewTest(Header(10), new TestParameters());
+        await _controller.BeginMerkerTestAsync(_poller.LastStatus);
+        Assert.Equal(TestState.Running, _controller.State);
+
+        await Int(PlcAddresses.MW_PelletCount, 0); // PLC resets the counter at Start_Test
+        await WaitUntil(() => _poller.LastStatus!.PelletCounter == 0);
+        for (short n = 1; n <= 10; n++)
+            await CrushPellet(n, 200 + n * 10, 10 + n * 0.1f, 0.3f + n * 0.01f);
+
+        var info = await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var r = info.Record;
+        Assert.Equal(TestStatus.Completed, r.Status);
+        Assert.Equal(Enumerable.Range(1, 10), r.Results.Select(p => p.Number));
+        Assert.Equal(210, r.Results[0].Strength, 3);
+        Assert.Equal(10.1, r.Results[0].Diameter, 3);
+        Assert.Equal(0.31, r.Results[0].Deformation, 3);
+        Assert.Equal(300, r.Results[9].Strength, 3);
+        var stats = Core.Reports.Statistics.Compute(r.Results, r.Parameters);
+        Assert.Equal(210, stats.MinimumStrength, 3);
+        Assert.Equal(300, stats.MaximumStrength, 3);
+        Assert.True(File.Exists(info.CcmPath));
+    }
+
+    [Fact]
+    public async Task BatchCompleteBeforeAllPellets_IsAborted_AndStopKeepsPellets()
+    {
+        var finished = new TaskCompletionSource<TestFinishedInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _controller.TestFinished += (_, i) => finished.TrySetResult(i);
+        _controller.NewTest(Header(100), new TestParameters());
+        await _controller.BeginMerkerTestAsync(_poller.LastStatus);
+
+        await CrushPellet(1, 250, 11, 0.4f);
+        await CrushPellet(2, 260, 11, 0.4f);
+        await Bit(PlcAddresses.M_BatchComplete, true);
+
+        var info = await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(TestStatus.Aborted, info.Record.Status);
+        Assert.Equal(2, info.Record.Results.Count);
+        Assert.Contains("Batch_Complete after 2 of 100", info.Record.AbortReason);
+    }
+
+    [Fact]
+    public async Task StopButton_FinishesAsAborted_WithoutDb10()
+    {
+        _controller.NewTest(Header(50), new TestParameters());
+        await _controller.BeginMerkerTestAsync(_poller.LastStatus);
+        await CrushPellet(1, 250, 11, 0.4f);
+
+        await _controller.StopAsync();
+        Assert.Equal(TestState.Aborted, _controller.State);
+        Assert.Single(_controller.Current!.Results);
+        Assert.Equal("Stopped by operator", _controller.Current.AbortReason);
+    }
+
+    private static async Task WaitUntil(Func<bool> condition, int timeoutMs = 10000)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (sw.ElapsedMilliseconds > timeoutMs) throw new TimeoutException();
+            await Task.Delay(10);
+        }
+    }
+}

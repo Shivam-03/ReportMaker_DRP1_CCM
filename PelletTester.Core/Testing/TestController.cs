@@ -38,6 +38,11 @@ public sealed class TestController : IDisposable
     private readonly Stopwatch _startWatch = new();
     private readonly Stopwatch _sinceLastStatus = Stopwatch.StartNew();
     private int _notRunningPolls;
+
+    // Merker mode (site PLC program): last Pellet_count seen and edge memories.
+    private int _lastCount;
+    private bool _lastBatchComplete;
+    private bool _lastAborted;
     private volatile bool _disposed;
 
     public TestController(PlcPoller poller, TestFileStore store, AlarmManager? alarms = null)
@@ -183,6 +188,37 @@ public sealed class TestController : IDisposable
         Logger.Warning("PLC did not reset Cmd_ParamsWritten within {Timeout} - starting anyway", ParamsAckTimeout);
     }
 
+    /// <summary>
+    /// Merker mode: the PLC was started by the New Test pulse (Start_Test %M4.2). From now on every increase of
+    /// Pellet_count (%MW104) stores one pellet: Last_Crush_Value (%MD124), Initial_Diameter (%MD156), Deformation (%MD160),
+    /// until Number of Pellets results are stored, Batch_Complete (%M5.3) rises, or Test_Aborted (%M6.1) rises.
+    /// </summary>
+    public async Task BeginMerkerTestAsync(MachineStatus? current, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (State != TestState.HeaderEntered || Current is null)
+                throw new InvalidOperationException("Enter a new test first (New Test).");
+            var record = Current;
+            var now = DateTime.Now;
+            record.StartTime = now;
+            record.Header.DateOfTest = now;
+            record.Results = new List<PelletResult>(record.Header.NumberOfPellets); // one slot per pellet of the test
+            _lastCount = current?.PelletCounter ?? 0;
+            _lastBatchComplete = current?.Complete ?? false;
+            _lastAborted = current?.Aborted ?? false;
+            Logger.Information("Merker test started: {Id}, {N} pellets, Pellet_count was {Count}",
+                record.Header.Identification, record.Header.NumberOfPellets, _lastCount);
+            SetState(TestState.Running);
+            SaveInProgress(record);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>Stop button (after confirmation): sends Cmd_Stop and finishes the test as aborted.</summary>
     public async Task StopAsync(string reason = "Stopped by operator", CancellationToken ct = default)
     {
@@ -190,6 +226,12 @@ public sealed class TestController : IDisposable
         try
         {
             if (!IsBusy) return;
+            if (_poller.Interface == PlcInterface.MerkerTags)
+            {
+                // Site program: the Stop_test pulse (%M4.3) is sent by the main form; keep the pellets so far.
+                Finish(TestStatus.Aborted, reason);
+                return;
+            }
             try
             {
                 await Plc.SendCommandAsync(PlcCommand.Stop, ct).ConfigureAwait(false);
@@ -261,6 +303,12 @@ public sealed class TestController : IDisposable
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            if (_poller.Interface == PlcInterface.MerkerTags)
+            {
+                if (State == TestState.Running) CollectMerker(status);
+                return;
+            }
+
             switch (State)
             {
                 case TestState.Starting:
@@ -302,6 +350,46 @@ public sealed class TestController : IDisposable
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>Merker mode: stores one pellet per increase of Pellet_count; finishes the test when it is done.</summary>
+    private void CollectMerker(MachineStatus status)
+    {
+        var record = Current!;
+        int target = record.Header.NumberOfPellets;
+        int count = status.PelletCounter;
+
+        if (count < _lastCount)
+        {
+            // The PLC reset Pellet_count at the start of the batch.
+            _lastCount = count;
+        }
+        else if (count > _lastCount)
+        {
+            if (count - _lastCount > 1)
+                Logger.Warning("Pellet_count jumped from {From} to {To}: {Missed} pellet(s) not captured (PC too slow?)",
+                    _lastCount, count, count - _lastCount - 1);
+            _lastCount = count;
+            if (record.Results.Count < target)
+            {
+                var pellet = new PelletResult(count, status.LastCrushValue, status.PelletDiameter, status.PelletDeformation);
+                record.Results.Add(pellet);
+                SaveInProgress(record);
+                PelletsReceived?.Invoke(this, [pellet]);
+            }
+        }
+
+        bool completeRising = status.Complete && !_lastBatchComplete;
+        bool abortedRising = status.Aborted && !_lastAborted;
+        _lastBatchComplete = status.Complete;
+        _lastAborted = status.Aborted;
+
+        if (record.Results.Count >= target)
+            Finish(TestStatus.Completed, "");
+        else if (abortedRising)
+            Finish(TestStatus.Aborted, "Aborted by PLC (Test_Aborted)");
+        else if (completeRising)
+            Finish(TestStatus.Aborted, $"PLC reported Batch_Complete after {record.Results.Count} of {target} pellets");
     }
 
     /// <summary>Reads the new DB11 elements up to Act_PelletCounter in one block read.</summary>

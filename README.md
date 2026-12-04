@@ -51,7 +51,7 @@ dotnet test  PelletTester.Tests
 .\publish.ps1          # self-contained single-file release in .\publish\PelletTester
 ```
 
-First login: user **`admin`**, password **`ccm1234`** (a new password must be chosen). The program always connects to the
+The program opens without a login. It always connects to the
 real PLC (default 192.168.0.1); the simulator is only used by the unit tests.
 
 On **Test → New Test → OK** the program writes the Number of Pellets to `Pellet_Target_N` (%MW122) and then sends one

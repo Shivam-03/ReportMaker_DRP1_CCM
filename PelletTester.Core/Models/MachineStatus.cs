@@ -57,6 +57,12 @@ public sealed record MachineStatus
     public float LastCrushValue { get; init; }
     public float NetWeight { get; init; }
 
+    /// <summary>Initial diameter (mm) of the current / last pellet (%MD156, merker mode).</summary>
+    public float PelletDiameter { get; init; }
+
+    /// <summary>Deformation at break (mm) of the last pellet (%MD160, merker mode).</summary>
+    public float PelletDeformation { get; init; }
+
     public bool Input(int bit) => (Inputs & (1 << bit)) != 0;
     public bool Output(int bit) => (Outputs & (1 << bit)) != 0;
 
@@ -88,7 +94,10 @@ public sealed record MachineStatus
             if (Bit(m, PlcAddresses.M_OutputsFirstBit + i)) outputs |= 1 << i;
 
         bool overload = Bit(m, PlcAddresses.M_OverloadFault);
-        bool alarm = Bit(m, PlcAddresses.M_QAlarm) || overload;
+        ushort alarmWord1 = S7Codec.GetWord(m, PlcAddresses.MW_AlarmWord1);
+        ushort alarmWord2 = S7Codec.GetWord(m, PlcAddresses.MW_AlarmWord2);
+        bool testRunning = Bit(m, PlcAddresses.M_TestRunning);
+        bool alarm = Bit(m, PlcAddresses.M_QAlarm) || overload || alarmWord1 != 0 || alarmWord2 != 0;
         short phase = S7Codec.GetInt(m, PlcAddresses.MW_Phase);
         bool complete = Bit(m, PlcAddresses.M_BatchComplete);
 
@@ -100,10 +109,18 @@ public sealed record MachineStatus
             CmdStop = Bit(m, PlcAddresses.M_StopTest),
             Ready = Bit(m, PlcAddresses.M_PreconditionsOk) && !alarm,
             PreconditionsOk = Bit(m, PlcAddresses.M_PreconditionsOk),
-            Running = phase != 0 && !complete,        // TODO [TO CONFIRM]: Phase 0 = idle?
+            Running = testRunning || (phase != 0 && !complete), // Test_Running %M6.0; Phase <> 0 until it exists
+            Aborted = Bit(m, PlcAddresses.M_TestAborted),
             Complete = complete,
             AlarmActive = alarm,
-            AutoMode = Bit(m, PlcAddresses.M_SetupDone), // TODO [TO CONFIRM]: no auto-mode tag; Setup_Done shown as "Auto"
+            AutoMode = Bit(m, PlcAddresses.M_AutoMode) || Bit(m, PlcAddresses.M_SetupDone), // Auto_Mode %M6.2 (Setup_Done until it exists)
+            PlcHeartbeat = S7Codec.GetInt(m, PlcAddresses.MW_PlcHeartbeat),
+            RawForce = S7Codec.GetInt(m, PlcAddresses.MW_RawForce),
+            RawDiameter = S7Codec.GetInt(m, PlcAddresses.MW_RawDiameter),
+            PositionMm = S7Codec.GetReal(m, PlcAddresses.MD_ActualPosition),
+            PressureBar = S7Codec.GetReal(m, PlcAddresses.MD_HydraulicPressure),
+            PelletDiameter = S7Codec.GetReal(m, PlcAddresses.MD_InitialDiameter),
+            PelletDeformation = S7Codec.GetReal(m, PlcAddresses.MD_Deformation),
             PumpOn = Bit(m, PlcAddresses.M_QPump),
             FractureDetected = Bit(m, PlcAddresses.M_FractureDetected),
             OverloadFault = overload,
@@ -120,8 +137,8 @@ public sealed record MachineStatus
             Inputs = (ushort)inputs,
             Outputs = (ushort)outputs,
             // Overload_Fault -> alarm bit 5 (A006 "Force overload"); Q_Alarm alone -> bit 31 (shown as undefined alarm bit).
-            AlarmWord1 = (ushort)(overload ? 1 << 5 : 0),
-            AlarmWord2 = (ushort)(Bit(m, PlcAddresses.M_QAlarm) && !overload ? 1 << 15 : 0),
+            AlarmWord1 = (ushort)(alarmWord1 | (overload ? 1 << 5 : 0)),
+            AlarmWord2 = (ushort)(alarmWord2 | (Bit(m, PlcAddresses.M_QAlarm) && !overload && alarmWord1 == 0 && alarmWord2 == 0 ? 1 << 15 : 0)),
         };
     }
 

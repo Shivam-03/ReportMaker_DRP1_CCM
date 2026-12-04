@@ -16,7 +16,7 @@ internal sealed class SettingsForm : DialogBase
     private readonly TextBox _limsFolder, _limsUrl, _limsInstrument, _limsMethod;
     private readonly ComboBox _limsFormat;
     private readonly TextBox _backupFolder;
-    private readonly NumericUpDown _backupHours, _backupKeep, _warnDays, _logoff;
+    private readonly NumericUpDown _backupHours, _backupKeep, _warnDays;
     private readonly CheckBox _pulseEnabled, _targetEnabled;
     private readonly ComboBox _interface;
     private readonly TextBox _alive;
@@ -69,9 +69,8 @@ internal sealed class SettingsForm : DialogBase
         _backupHours = AddRow("Automatic backup every (h)", Number(0, 720, 0, _settings.BackupIntervalHours));
         _backupKeep = AddRow("Keep last backups", Number(1, 365, 0, _settings.BackupKeepCount));
 
-        AddSection("Reminders and security");
+        AddSection("Reminders");
         _warnDays = AddRow("Maintenance warning (days before)", Number(0, 90, 0, _settings.MaintenanceWarnDays));
-        _logoff = AddRow("Auto log-off (minutes, 0 = never)", Number(0, 480, 0, _settings.AutoLogoffMinutes));
     }
 
     /// <summary>The edited settings (a copy - only valid after OK).</summary>
@@ -150,7 +149,6 @@ internal sealed class SettingsForm : DialogBase
         _settings.BackupIntervalHours = (int)_backupHours.Value;
         _settings.BackupKeepCount = (int)_backupKeep.Value;
         _settings.MaintenanceWarnDays = (int)_warnDays.Value;
-        _settings.AutoLogoffMinutes = (int)_logoff.Value;
         return true;
     }
 }
