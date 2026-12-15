@@ -35,7 +35,7 @@ internal sealed class SettingsForm : DialogBase
         _slot = AddRow("Slot", Number(0, 31, 0, _settings.PlcSlot));
         _poll = AddRow("Poll interval (ms)", Number(50, 2000, 0, _settings.PollIntervalMs, 50));
         _interface = AddRow("PLC program", new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList });
-        _interface.Items.AddRange(new object[] { "Site merker tags (%M, PLCTags.xlsx)", "PelletTester DB10 / DB11 blocks" });
+        _interface.Items.AddRange(new object[] { "Site merker tags (%M, PLCTags.xlsx)", "PelletForce DB10 / DB11 blocks" });
         _interface.SelectedIndex = _settings.PlcInterface == Core.Plc.PlcInterface.MerkerTags ? 0 : 1;
         _alive = AddRow("PLC running bit (always ON)", new TextBox { Text = _settings.PlcAliveBit, PlaceholderText = "%M1.2 (empty = no check)" });
 

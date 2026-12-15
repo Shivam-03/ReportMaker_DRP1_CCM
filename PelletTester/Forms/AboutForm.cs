@@ -10,7 +10,7 @@ internal sealed class AboutForm : Form
 
     public AboutForm()
     {
-        Text = "About PelletTester";
+        Text = "About PelletForce";
         Font = UiTheme.UiFont();
         Icon = UiTheme.AppIcon ?? Icon;
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -38,14 +38,14 @@ internal sealed class AboutForm : Form
             Margin = new Padding(0, top, 0, 2),
         };
 
-        flow.Controls.Add(Line($"PelletTester  {version?.ToString(3)}", 9f));
+        flow.Controls.Add(Line($"PelletForce  {version?.ToString(3)}", 9f));
         flow.Controls.Add(Line(Developer, 9f, FontStyle.Regular, 10));
         var mail = new LinkLabel { Text = SupportEmail, AutoSize = true, Font = UiTheme.UiFont(9f), Margin = new Padding(0, 2, 0, 2) };
         mail.LinkClicked += (_, _) =>
         {
             try
             {
-                Process.Start(new ProcessStartInfo($"mailto:{SupportEmail}?subject=PelletTester%20{version?.ToString(3)}") { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo($"mailto:{SupportEmail}?subject=PelletForce%20{version?.ToString(3)}") { UseShellExecute = true });
             }
             catch (Exception)
             {

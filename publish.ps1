@@ -1,10 +1,10 @@
-# Builds a self-contained, single-file release of PelletTester for the lab PC (no .NET install needed).
-# Usage:  .\publish.ps1            -> output in .\publish\PelletTester
+# Builds a self-contained, single-file release of PelletForce for the lab PC (no .NET install needed).
+# Usage:  .\publish.ps1            -> output in .\publish\PelletForce
 #         .\publish.ps1 -SkipTests
 
 param(
     [switch]$SkipTests,
-    [string]$Output = "publish\PelletTester",
+    [string]$Output = "publish\PelletForce",
     # Code signing (removes "Unknown publisher"; see docs/CODE_SIGNING.md). Use ONE of:
     [string]$CertThumbprint = "",   # certificate in the Windows store / USB token (EV certificates)
     [string]$PfxPath = "",          # certificate file (.pfx); the password is asked for
@@ -34,12 +34,12 @@ dotnet publish PelletTester\PelletTester.csproj `
     -o $Output
 if ($LASTEXITCODE -ne 0) { throw "Publish failed." }
 
-$exe = Join-Path $Output "PelletTester.exe"
+$exe = Join-Path $Output "PelletForce.exe"
 if ($CertThumbprint -or $PfxPath) {
     $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
         Sort-Object FullName -Descending | Select-Object -First 1
     if (-not $signtool) { throw "signtool.exe not found - install the Windows SDK (Signing Tools for Desktop Apps)." }
-    $signArgs = @("sign", "/fd", "SHA256", "/tr", $TimestampUrl, "/td", "SHA256", "/d", "PelletTester")
+    $signArgs = @("sign", "/fd", "SHA256", "/tr", $TimestampUrl, "/td", "SHA256", "/d", "PelletForce")
     if ($CertThumbprint) { $signArgs += @("/sha1", $CertThumbprint) }
     else {
         $pwd = Read-Host "Password of $PfxPath" -AsSecureString

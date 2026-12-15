@@ -1,4 +1,4 @@
-# PelletTester 1.1 — End-user requirements and recommendations
+# PelletForce 1.1 — End-user requirements and recommendations
 
 Emirates Steel, DRP 1 Lab — CCS (Cold Crushing Strength) machine, PC software replacing
 "Automatic Iron Ore Pellets Compression Tester" (Automatica Tecnologia S.A., version 5.10 IP).

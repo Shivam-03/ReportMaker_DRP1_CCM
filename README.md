@@ -1,4 +1,4 @@
-# PelletTester — CCM Pellet Crushing Strength Tester (PC software)
+# PelletForce — Compression Strength Tester (PC software, project PelletTester)
 
 Windows 10 PC software for the CCM (Cold Crushing Strength) machine at Emirates Steel, DRP 1 Lab.
 It replaces the old Windows XP program and talks to a Siemens **S7-1200** PLC over S7 / ISO-on-TCP.
@@ -48,7 +48,7 @@ Requires the .NET 8 SDK (Visual Studio 2022 17.8+).
 ```powershell
 dotnet build PelletTester.sln
 dotnet test  PelletTester.Tests
-.\publish.ps1          # self-contained single-file release in .\publish\PelletTester
+.\publish.ps1          # self-contained single-file release: .\publish\PelletForce\PelletForce.exe
 ```
 
 The program opens without a login. It always connects to the

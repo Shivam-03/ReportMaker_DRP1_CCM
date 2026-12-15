@@ -1,13 +1,13 @@
-# PelletTester – Installation on the lab PC
+# PelletForce – Installation on the lab PC
 
-PelletTester is published as a self-contained program: **nothing has to be installed** (no .NET runtime).
+PelletForce is published as a self-contained program: **nothing has to be installed** (no .NET runtime).
 
 ## 1. Copy the program
 
 1. On the development PC run `.\publish.ps1` (or take the release folder you were given).
-2. Copy the folder `publish\PelletTester` to the lab PC, e.g. to `C:\Program Files\PelletTester`.
-   It contains `PelletTester.exe`, `alarms.json` and this file.
-3. Right-click `PelletTester.exe` → *Send to* → *Desktop (create shortcut)*.
+2. Copy the folder `publish\PelletForce` to the lab PC, e.g. to `C:\Program Files\PelletForce`.
+   It contains `PelletForce.exe`, `alarms.json` and this file.
+3. Right-click `PelletForce.exe` → *Send to* → *Desktop (create shortcut)*.
    Rename the shortcut to "CCM Pellet Tester".
 
 ## 2. Network (PC ↔ PLC)
@@ -25,7 +25,7 @@ The PLC must allow PUT/GET access and DB10 / DB11 must be **non-optimized** — 
 
 ## 3. First start
 
-1. Start PelletTester. The program creates:
+1. Start PelletForce. The program creates:
    - `%ProgramData%\PelletTester\settings.json` – settings
    - `%ProgramData%\PelletTester\alarms.json` – alarm texts (editable, restart the program after editing)
    - Data folder `D:\CCM_Data` (or `C:\CCM_Data` if there is no D: drive) with `Tests`, `Reports`, `Alarms`, `Logs`

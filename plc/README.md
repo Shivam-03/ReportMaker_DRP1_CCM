@@ -1,4 +1,4 @@
-# PLC data blocks for PelletTester
+# PLC data blocks for PelletForce
 
 Source files to create the PC communication blocks in TIA Portal (S7-1200), exactly matching
 `PelletTester.Core/Plc/PlcAddresses.cs`.
@@ -19,7 +19,7 @@ Source files to create the PC communication blocks in TIA Portal (S7-1200), exac
    `AlarmWord1` = 22.0, `Set_MinForce_daN` = 26.0, `Set_Speed_mm_s` = 42.0, `InputWord` = 46.0, `Raw_Diameter` = 52.0, `Set_AnalysisTime_ms` = 54.0, `Set_MaxTestSpeed_mm_min` = 62.0.
 6. Compile and download (with "Permit access with PUT/GET" ticked in the CPU properties).
 
-Then run **Help → Test PLC connection** in PelletTester.
+Then run **Help → Test PLC connection** in PelletForce.
 
 ## Minimum PLC logic
 
@@ -40,11 +40,11 @@ Then run **Help → Test PLC connection** in PelletTester.
 - **End**: after `Set_PelletsToTest` pellets: `Sts_Running := FALSE`, `Sts_Complete := TRUE`.
 - **Abort**: `Sts_Running := FALSE`, `Sts_Aborted := TRUE`.
 - **Live values**: copy force, position and pressure into `Act_Force_daN`, `Act_Position_mm`, `Act_Pressure_bar` every cycle.
-- **Pellet standard** (Configuration > Standards in PelletTester, per pellet type Fired / Reduced): written at every Start —
+- **Pellet standard** (Configuration > Standards in PelletForce, per pellet type Fired / Reduced): written at every Start —
   `Set_MinForce_daN` = Minimum Value, `Set_MaxForce_daN` = Maximum Value, `Set_Delta_daN` = Drop After Peak Detection,
   `Set_Nabla_ms` = Time After Peak Detection, `Set_Speed_mm_s` = test speed, plus analysis time and test speed range.
 - **Diagnostics**: copy the machine inputs / outputs into `InputWord` / `OutputWord` (bit list in the DB comments) and the raw
-  A/D values into `Raw_Force` / `Raw_Diameter` (shown in PelletTester under Diagnostics > Inputs and Outputs).
+  A/D values into `Raw_Force` / `Raw_Diameter` (shown in PelletForce under Diagnostics > Inputs and Outputs).
 - **Alarms**: alarm bits in `AlarmWord1` / `AlarmWord2` as listed in `alarms.json`.
 - **PC watchdog (optional)**: if `PC_Heartbeat` does not change for 5 s, raise alarm A014 (bit 13).
 
@@ -56,14 +56,14 @@ Then run **Help → Test PLC connection** in PelletTester.
 
 ## Current PLC tag table on site (M memory)
 
-PelletTester's default **PLC program = Site merker tags** (Tools > Settings): it reads %MB0..%MB135 every 200 ms and shows
+PelletForce's default **PLC program = Site merker tags** (Tools > Settings): it reads %MB0..%MB135 every 200 ms and shows
 **PLC Online** as soon as the PLC answers (no heartbeat tag needed). Live values: Actual_weight, Pellet_count / Pellet_Target_N,
 Peak_Weight, Last_Crush_Value, Phase; lamps: Preconditions_ok (Ready), Q_pump, Q_Alarm / Overload_Fault (Alarm);
 Diagnostics > Inputs and Outputs: I_* and Q_* merkers.
 
-The PLC program on site (PLCTags.xlsx, Dec 2026) uses merkers. PelletTester uses:
+The PLC program on site (PLCTags.xlsx, Dec 2026) uses merkers. PelletForce uses:
 
-| Tag | Address | Used by PelletTester |
+| Tag | Address | Used by PelletForce |
 |---|---|---|
 | `Pellet_Target_N` | `%MW122` | **Number of Pellets** from Test > New Test, written (and read back) when New Test is confirmed, before the pulse |
 | `Start_Test` | `%M4.2` | **One pulse** (TRUE ~500 ms, then FALSE) right after `Pellet_Target_N` is written. Addresses and length: Tools > Settings |

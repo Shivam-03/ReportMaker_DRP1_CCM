@@ -6,6 +6,7 @@ namespace PelletTester;
 
 internal static class Program
 {
+    // Kept from the PelletTester versions, so the old and the new program can never run at the same time.
     private const string MutexName = @"Global\PelletTester_CCM_SingleInstance";
 
     [STAThread]
@@ -14,7 +15,7 @@ internal static class Program
         using var mutex = new Mutex(initiallyOwned: true, MutexName, out bool createdNew);
         if (!createdNew)
         {
-            MessageBox.Show("PelletTester is already running.", "PelletTester", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show("PelletForce is already running.", "PelletForce", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -24,7 +25,7 @@ internal static class Program
         var settings = settingsStore.Load();
         var folders = AppServices.PrepareDataFolders(settings);
         AppLogging.Configure(folders.Logs);
-        Log.Information("PelletTester {Version} starting. Data folder {Folder}",
+        Log.Information("PelletForce {Version} starting. Data folder {Folder}",
             typeof(Program).Assembly.GetName().Version, folders.Root);
 
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -50,7 +51,7 @@ internal static class Program
             Log.Fatal(ex, "User database cannot be opened");
             MessageBox.Show("The user database cannot be opened:" + Environment.NewLine + ex.Message +
                 Environment.NewLine + Environment.NewLine + "Check write access to " + SettingsStore.AppFolder,
-                "PelletTester", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                "PelletForce", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
         AppSession.User = user;
@@ -62,7 +63,7 @@ internal static class Program
         }
         finally
         {
-            Log.Information("PelletTester stopped");
+            Log.Information("PelletForce stopped");
             Log.CloseAndFlush();
         }
     }
@@ -76,7 +77,7 @@ internal static class Program
                 "An unexpected error occurred:" + Environment.NewLine + Environment.NewLine + (ex?.Message ?? "unknown error") +
                 Environment.NewLine + Environment.NewLine + "The error was written to the log file." +
                 (terminating ? Environment.NewLine + "The program will close." : ""),
-                "PelletTester", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                "PelletForce", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         catch
         {

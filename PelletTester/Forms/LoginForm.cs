@@ -11,7 +11,7 @@ internal sealed class LoginForm : DialogBase
     private readonly Label _message;
     private readonly UserStore _users;
 
-    public LoginForm(UserStore users, string? lastUser) : base("PelletTester - Login", 520)
+    public LoginForm(UserStore users, string? lastUser) : base("PelletForce - Login", 520)
     {
         _users = users;
         AddSection("CCM Pellet Crushing Strength Tester");

@@ -13,7 +13,7 @@ namespace PelletTester.Forms;
 [SupportedOSPlatform("windows")]
 internal sealed class MainForm : Form
 {
-    private const string AppTitle = "PelletTester - CCM Pellet Crushing Strength Tester";
+    private const string AppTitle = "PelletForce - Compression Strength Tester";
 
     private readonly SettingsStore _settingsStore;
     private AppSettings _settings;

@@ -22,7 +22,7 @@ public static class ReportPdfExporter
 
         using var doc = new PdfDocument();
         doc.Info.Title = title;
-        doc.Info.Creator = "PelletTester";
+        doc.Info.Creator = "PelletForce";
 
         var font = new XFont(FontName, layout.FontSize, XFontStyleEx.Regular);
         double left = ReportPageLayout.MarginPt;

@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Company>Ropa Fiesta Electrical and Mechanical Equipment Installation LLC</Company>
     <Copyright>© 2026 Ropa Fiesta Electrical and Mechanical Equipment Installation LLC. All rights reserved.</Copyright>
-    <Product>PelletTester</Product>
-    <Version>1.5.1</Version>
+    <Product>PelletForce</Product>
+    <Version>1.6.0</Version>
   </PropertyGroup>
 </Project>

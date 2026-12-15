@@ -16,7 +16,7 @@ public sealed class SettingsStore
     /// <summary>%ProgramData%\PelletTester\settings.json</summary>
     public static string DefaultPath => System.IO.Path.Combine(AppFolder, "settings.json");
 
-    /// <summary>%ProgramData%\PelletTester</summary>
+    /// <summary>%ProgramData%\PelletTester (folder name kept from PelletTester so existing settings, users and plans stay).</summary>
     public static string AppFolder =>
         System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "PelletTester");
 
