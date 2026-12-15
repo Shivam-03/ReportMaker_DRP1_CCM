@@ -1,7 +1,15 @@
-# PelletTester – ready-to-run Windows program
+# PelletForce – ready-to-run Windows program
 
-`PelletTester.exe` – version 1.5.0, Windows 10/11 64-bit, no installation needed.
+`PelletForce.exe` – version 1.6.0, Windows 10/11 64-bit, no installation needed.
+(Earlier versions were called PelletTester.exe.)
 
-Download: click `PelletTester.exe` above, then **Download raw file** (⬇ icon at the top right of the file view).
-Copy it to `C:\PelletTester\` on the lab PC and double-click it. If Windows says "Windows protected your PC":
-**More info → Run anyway**.
+Download: click `PelletForce.exe` above, then **Download raw file** (⬇ icon at the top right of the file view).
+
+On the lab PC:
+1. Close the old program. Delete the old `PelletTester.exe` and its desktop shortcut.
+2. Copy `PelletForce.exe` to `C:\PelletTester\` (or any folder) and make a new desktop shortcut.
+3. Settings, users and saved tests are kept (they are in `C:\ProgramData\PelletTester` and the data folder).
+
+If Windows says "Windows protected your PC": **More info → Run anyway**, or right-click the exe →
+Properties → tick **Unblock** → OK. The warning disappears for good only with a code-signing certificate
+(see docs/CODE_SIGNING.md).
