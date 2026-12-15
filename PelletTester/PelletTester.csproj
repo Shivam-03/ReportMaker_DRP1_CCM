@@ -14,6 +14,12 @@
     <!-- ScottPlot.WinForms 5.0 references OpenTK 3 (.NET Framework build, only used by the unused OpenGL control). -->
     <NoWarn>$(NoWarn);NU1701</NoWarn>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <AssemblyTitle>PelletTester - CCM Pellet Crushing Strength Tester</AssemblyTitle>
+  </PropertyGroup>
+
+  <!-- Company logo as the exe / window / taskbar icon (Resources\app.ico, made from the logo with tools/make_icon.py). -->
+  <PropertyGroup Condition="Exists('Resources\app.ico')">
+    <ApplicationIcon>Resources\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

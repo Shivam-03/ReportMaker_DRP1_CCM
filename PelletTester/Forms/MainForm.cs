@@ -71,6 +71,14 @@ internal sealed class MainForm : Form
         WindowState = FormWindowState.Maximized;
         AutoScaleMode = AutoScaleMode.Dpi;
         KeyPreview = true;
+        try
+        {
+            Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? Application.ExecutablePath) ?? Icon;
+        }
+        catch (Exception)
+        {
+            // keep the default icon
+        }
 
         BuildLayout();
 
