@@ -21,6 +21,7 @@ internal sealed class IoDiagnosticsForm : Form
         _status = status;
         Text = "Inputs and Outputs";
         Font = UiTheme.UiFont();
+        Icon = UiTheme.AppIcon ?? Icon;
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
         Size = new Size(860, 560);

@@ -20,6 +20,28 @@ internal static class UiTheme
 
     public const int ButtonHeight = 44;
 
+    private static Icon? _appIcon;
+    private static bool _appIconLoaded;
+
+    /// <summary>The company logo icon embedded in PelletTester.exe (null if the exe has none).</summary>
+    public static Icon? AppIcon
+    {
+        get
+        {
+            if (_appIconLoaded) return _appIcon;
+            _appIconLoaded = true;
+            try
+            {
+                _appIcon = Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? Application.ExecutablePath);
+            }
+            catch (Exception)
+            {
+                _appIcon = null;
+            }
+            return _appIcon;
+        }
+    }
+
     public static Font UiFont(float size = 10f, FontStyle style = FontStyle.Regular) => new("Segoe UI", size, style);
 
     public static Font ReportFont() => new("Consolas", 9f);

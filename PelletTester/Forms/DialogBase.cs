@@ -14,6 +14,7 @@ internal class DialogBase : Form
     {
         Text = title;
         Font = UiTheme.UiFont();
+        Icon = UiTheme.AppIcon ?? Icon;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;

@@ -64,6 +64,8 @@ internal sealed class MainForm : Form
         _settings = settings;
 
         Font = UiTheme.UiFont();
+
+        Icon = UiTheme.AppIcon ?? Icon;
         BackColor = UiTheme.Background;
         MinimumSize = new Size(1024, 700);
         Size = new Size(1366, 768);
@@ -71,14 +73,6 @@ internal sealed class MainForm : Form
         WindowState = FormWindowState.Maximized;
         AutoScaleMode = AutoScaleMode.Dpi;
         KeyPreview = true;
-        try
-        {
-            Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? Application.ExecutablePath) ?? Icon;
-        }
-        catch (Exception)
-        {
-            // keep the default icon
-        }
 
         BuildLayout();
 

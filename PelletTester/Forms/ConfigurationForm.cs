@@ -59,6 +59,7 @@ internal sealed class ConfigurationForm : Form
 
         Text = "Automatic Compression Tester Configuration Parameters";
         Font = UiTheme.UiFont();
+        Icon = UiTheme.AppIcon ?? Icon;
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
         MinimizeBox = false;

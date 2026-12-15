@@ -19,6 +19,7 @@ internal sealed class AuditTrailForm : Form
         _audit = audit;
         Text = "Audit Trail";
         Font = UiTheme.UiFont();
+        Icon = UiTheme.AppIcon ?? Icon;
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
         Size = new Size(1150, 700);

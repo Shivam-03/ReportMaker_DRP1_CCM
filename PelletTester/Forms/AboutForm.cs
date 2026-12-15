@@ -12,6 +12,7 @@ internal sealed class AboutForm : Form
     {
         Text = "About PelletTester";
         Font = UiTheme.UiFont();
+        Icon = UiTheme.AppIcon ?? Icon;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;

@@ -21,6 +21,7 @@ internal sealed class MaintenanceForm : Form
         _canEdit = canEdit;
         Text = "Calibration and Maintenance";
         Font = UiTheme.UiFont();
+        Icon = UiTheme.AppIcon ?? Icon;
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
         Size = new Size(1150, 720);
