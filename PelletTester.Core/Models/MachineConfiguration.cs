@@ -96,6 +96,9 @@ public sealed class MachineConfiguration
     /// <summary>Calibration interval (days) for force and diameter; drives the "Calibration date expired" warning.</summary>
     public int DaysUntilNewCalibration { get; set; } = 30;
 
+    /// <summary>Force (load cell) calibration interval in days: 6 months.</summary>
+    public int ForceCalibrationDays { get; set; } = 182;
+
     /// <summary>Save the test (.ccm + PDF) automatically at the end of the test.</summary>
     public bool AutomaticSaving { get; set; } = true;
 
@@ -153,6 +156,7 @@ public sealed class MachineConfiguration
         e.AddRange(Fired.Validate("Fired Pellet"));
         e.AddRange(Reduced.Validate("Reduced Pellet"));
         if (DaysUntilNewCalibration < 1) e.Add("Days until new calibration must be at least 1.");
+        if (ForceCalibrationDays < 1) e.Add("Days until new force calibration must be at least 1.");
         if (BiggerReferenceDiameter <= SmallerReferenceDiameter) e.Add("Bigger reference diameter must be greater than the smaller one.");
         if (CalibrationReferenceForce <= 0) e.Add("Calibration reference force must be positive.");
         return e;
@@ -163,6 +167,7 @@ public sealed class MachineConfiguration
         MachineSerialNumber = MachineSerialNumber,
         DiagnosticsPasswordHash = DiagnosticsPasswordHash,
         DaysUntilNewCalibration = DaysUntilNewCalibration,
+        ForceCalibrationDays = ForceCalibrationDays,
         AutomaticSaving = AutomaticSaving,
         SubFolders = SubFolders,
         StandardsUnit = StandardsUnit,

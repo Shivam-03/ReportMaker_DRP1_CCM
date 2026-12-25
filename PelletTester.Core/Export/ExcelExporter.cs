@@ -41,7 +41,7 @@ public static class ExcelExporter
 
         Kv("Identification", h.Identification);
         Kv("Sample", h.SampleId);
-        Kv("Client", h.Client);
+        Kv("Supplier", h.Client);
         Kv("Date of Test", (h.DateOfTest ?? record.StartTime) is { } dt ? dt : "", "yyyy-mm-dd hh:mm:ss");
         Kv("Date of Sample", h.DateOfSample, "yyyy-mm-dd hh:mm:ss");
         Kv("Operator", h.Operator);
@@ -138,7 +138,7 @@ public static class ExcelExporter
         var limits = tests.SelectMany(t => t.BelowLimits.Keys).Distinct().ToList();
         var headers = new List<string>
         {
-            "Date of Test", "Identification", "Sample", "Client", "Operator", "Pellets Type", "Status",
+            "Date of Test", "Identification", "Sample", "Supplier", "Operator", "Pellets Type", "Status",
             "Pellets", "Tested", "Mean (daN)", "Std Dev (daN)", "Min (daN)", "Max (daN)", "Mean Diameter (mm)", "Mean Stress (MPa)",
         };
         headers.AddRange(limits.Select(l => $"% {l} daN"));

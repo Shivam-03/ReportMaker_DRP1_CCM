@@ -32,11 +32,23 @@ internal sealed class ReportViewPanel : UserControl
             BorderStyle = BorderStyle.FixedSingle,
         };
 
+        SavePdfButton = UiTheme.BigButton("Save as PDF", UiTheme.Green, 160);
+        PrintButton = UiTheme.BigButton("Print", null, 130);
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 54, FlowDirection = FlowDirection.LeftToRight };
+        buttons.Controls.AddRange(new Control[] { SavePdfButton, PrintButton });
+
         Controls.Add(_text);
+        Controls.Add(buttons);
         Controls.Add(_title);
     }
 
     public string ReportText => _text.Text;
+
+    /// <summary>Wired by the main form.</summary>
+    public Button SavePdfButton { get; }
+
+    /// <summary>Wired by the main form.</summary>
+    public Button PrintButton { get; }
 
     public void ShowReport(string title, string text)
     {

@@ -82,7 +82,7 @@ public sealed class MaintenanceStore
 
     public static List<MaintenanceItem> Defaults() =>
     [
-        new() { Kind = MaintenanceKind.Calibration, Name = ForceCalibration, IntervalDays = 365 },
+        new() { Kind = MaintenanceKind.Calibration, Name = ForceCalibration, IntervalDays = 182 }, // 6 months
         new() { Kind = MaintenanceKind.Calibration, Name = DiameterCalibration, IntervalDays = 365 },
         new() { Name = "Hydraulic oil and filter change", IntervalDays = 365 },
         new() { Name = "Check hydraulic oil level and leaks", IntervalDays = 30 },

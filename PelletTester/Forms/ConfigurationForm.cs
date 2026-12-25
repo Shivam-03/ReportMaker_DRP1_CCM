@@ -23,6 +23,7 @@ internal sealed class ConfigurationForm : Form
     private readonly TextBox _serial = new() { Width = 220, MaxLength = 40 };
     private readonly TextBox _diagPassword = new() { Width = 220, UseSystemPasswordChar = true, PlaceholderText = "(unchanged)" };
     private readonly NumericUpDown _calDays = Num(1, 3650, 0);
+    private readonly NumericUpDown _forceCalDays = Num(1, 3650, 0);
     private readonly TextBox _folder = new() { Width = 420 };
     private readonly CheckBox _autoSave = new() { Text = "Automatic Saving", AutoSize = true };
     private readonly RadioButton[] _subFolders =
@@ -117,7 +118,7 @@ internal sealed class ConfigurationForm : Form
     {
         var page = new TabPage("General") { Padding = new Padding(12), BackColor = UiTheme.Background };
 
-        var sys = Group("System Configuration", 940, 210);
+        var sys = Group("System Configuration", 940, 250);
         var t = Grid(sys);
         Row(t, "Password to access Diagnostics:", _diagPassword);
         Row(t, "PLC Connected:", new Label
@@ -125,7 +126,8 @@ internal sealed class ConfigurationForm : Form
             Text = $"Siemens S7-1200 at {_settings.PlcIp} (rack {_settings.PlcRack}, slot {_settings.PlcSlot}) - change in Tools > Settings",
             AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 8, 3, 3),
         });
-        Row(t, "Days until New Calibration:", _calDays);
+        Row(t, "Days until New Force Calibration:", _forceCalDays);
+        Row(t, "Days until New Diameter Calibration:", _calDays);
         Row(t, "Serial Number:", _serial);
 
         var files = Group("File Saving", 940, 230);
@@ -238,6 +240,7 @@ internal sealed class ConfigurationForm : Form
     {
         _serial.Text = _cfg.MachineSerialNumber;
         Set(_calDays, _cfg.DaysUntilNewCalibration);
+        Set(_forceCalDays, _cfg.ForceCalibrationDays);
         _folder.Text = _settings.DataFolder;
         _folder.PlaceholderText = DataFolders.DefaultRoot();
         _autoSave.Checked = _cfg.AutomaticSaving;
@@ -281,6 +284,7 @@ internal sealed class ConfigurationForm : Form
         }
         _cfg.MachineSerialNumber = _serial.Text.Trim();
         _cfg.DaysUntilNewCalibration = (int)_calDays.Value;
+        _cfg.ForceCalibrationDays = (int)_forceCalDays.Value;
         _cfg.AutomaticSaving = _autoSave.Checked;
         _cfg.SubFolders = (SubFolderMode)Array.FindIndex(_subFolders, r => r.Checked);
         _cfg.StandardsUnit = Unit;

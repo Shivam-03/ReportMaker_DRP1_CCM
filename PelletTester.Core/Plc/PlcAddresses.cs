@@ -34,6 +34,9 @@ public static class PlcAddresses
     /// <summary>"Stop_test" (%M4.3, Bool): pulsed by the STOP TEST button. Default for AppSettings.StopPulseAddress.</summary>
     public const string StopTestPulse = "%M4.3";
 
+    /// <summary>"Reset" (%M4.4, Bool): pulsed by Acknowledge / Reset Alarm. Default for AppSettings.ResetPulseAddress.</summary>
+    public const string ResetPulse = "%M4.4";
+
     // ----------------------------------------------------------------------------------------
     // Site PLC program (PLCTags.xlsx, merker tags) - read in one block %MB0..%MB135
     // ----------------------------------------------------------------------------------------
@@ -75,6 +78,8 @@ public static class PlcAddresses
     public const int MD_InitialDiameter = 156;    // Real mm  (current pellet)
     public const int MD_Deformation = 160;        // Real mm  (last pellet)
     public const int MD_HydraulicPressure = 164;  // Real bar
+    public const int MD_SetDropAfterPeak = 168;   // Real daN  (Delta)
+    public const int MD_SetTimeAfterPeak = 172;   // Real ms   (Nabla)
 
     // ----------------------------------------------------------------------------------------
     // DB10 "PC_Comm" - commands, status, live values, setpoints

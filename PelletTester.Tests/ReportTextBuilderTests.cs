@@ -43,17 +43,14 @@ public class ReportTextBuilderTests
         Assert.Contains("TEST DATA:", lines);
         Assert.Contains("Identification            : BSC #27 FINAL SAMPLE", lines);
         Assert.Contains("Sample                    : IOP", lines);
-        Assert.Contains("Client                    : ESI", lines);
+        Assert.Contains("Supplier                  : ESI", lines);
         Assert.Contains("Date of Test              : 11/24/2021 12:23:13 PM", lines);
         Assert.Contains("Date of Sample            : 11/24/2021 12:22:40 PM", lines);
         Assert.Contains("Operator                  : AAF", lines);
         Assert.Contains("Number of Pellets         : 100", lines);
         Assert.Contains("Pellets Type              : Fired", lines);
         Assert.Contains("Unit                      : daN", lines);
-        Assert.Contains("Test Parameters           : Minimum Value:   98 daN", lines);
-        Assert.Contains("                            Maximum Value:  588 daN", lines);
-        Assert.Contains("                            Delta:           78 daN", lines);
-        Assert.Contains("                            Nabla:          500 ms", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("Test Parameters")); // moved to TEST STATISTICS
     }
 
     [Fact]
@@ -84,12 +81,28 @@ public class ReportTextBuilderTests
         Assert.Contains("Crushing Strength (mean)  : 323.8 daN", lines);
         Assert.Contains("Standard Deviation        : 110.9 daN", lines);
         Assert.Contains("Test Speed                : 15.0 mm/min", lines);
+        // No PLC values in this record: calculated from the pellets
         Assert.Contains("Minimum Value             : 20 daN", lines);
         Assert.Contains("Maximum Value             : 1000 daN", lines);
-        Assert.Contains("Average Initial Diameter  : 11.32 mm", lines);
-        Assert.Contains("Average Deformation       : 0.60 mm", lines);
-        Assert.Contains(lines, l => l.StartsWith("Compressive Stress (mean) : ") && l.Contains(" MPa"));
-        Assert.Contains("Pellets outside size range: 2", lines);
+        Assert.Contains("Delta                     : 980 daN  (maximum - minimum)", lines);
+        Assert.Contains("Nabla                     : 324 daN  (average)", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("Average Initial Diameter") || l.StartsWith("Average Deformation")
+            || l.StartsWith("Compressive Stress") || l.StartsWith("Pellets outside size range"));
+    }
+
+    [Fact]
+    public void TestParameters_FromPlc_WhenReceived()
+    {
+        var record = TestData.Record();
+        record.PlcValues = new PlcTestValues { MinimumValue = 98, MaximumValue = 588, Delta = 78, NablaMs = 500 };
+        record.IgnoredPellets = 3;
+        var lines = BuildLines(record);
+        Assert.Contains("Minimum Value             : 98 daN  (PLC)", lines);
+        Assert.Contains("Maximum Value             : 588 daN  (PLC)", lines);
+        Assert.Contains("Delta                     : 78 daN  (PLC)", lines);
+        Assert.Contains("Nabla                     : 500 ms  (PLC)", lines);
+        Assert.Contains("Lowest / Highest Strength : 20 daN / 1000 daN", lines);
+        Assert.Contains("Pellets ignored           : 3 (breaking point below 50 or above 700 daN)", lines);
     }
 
     [Fact]
@@ -138,8 +151,7 @@ public class ReportTextBuilderTests
         int start = Index(lines, "Measured Values: Strength (kgf), Initial Diameter (mm) and Deformation (mm)");
         Assert.StartsWith("  337 (12.48 0.41)", lines[start + 2]);
         Assert.Contains("Crushing Strength (mean)  : 330.1 kgf", lines);
-        // machine parameters stay in daN
-        Assert.Contains("Test Parameters           : Minimum Value:   98 daN", lines);
+        Assert.Contains("Minimum Value             : 20 kgf", lines);
     }
 
     [Theory]

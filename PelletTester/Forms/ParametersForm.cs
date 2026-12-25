@@ -9,7 +9,7 @@ namespace PelletTester.Forms;
 /// </summary>
 internal sealed class ParametersForm : DialogBase
 {
-    private readonly NumericUpDown _binWidth, _histMax;
+    private readonly NumericUpDown _binWidth, _histMax, _acceptMin, _acceptMax;
     private readonly TextBox _freqLimits;
     private readonly CheckBox _exclude, _stress;
     private readonly TestParameters _current;
@@ -18,6 +18,10 @@ internal sealed class ParametersForm : DialogBase
     {
         _current = current;
         var p = current;
+        AddSection("Valid breaking point (pellets outside are not stored or counted)");
+        _acceptMin = AddRow("Minimum (daN)", Number(0, 100000, 0, (decimal)p.AcceptMinStrength, 5));
+        _acceptMax = AddRow("Maximum (daN, 0 = no limit)", Number(0, 100000, 0, (decimal)p.AcceptMaxStrength, 10));
+
         AddSection("Statistics and report");
         _exclude = AddRow("Out-of-size pellets", new CheckBox { Text = "Exclude from statistics", Checked = p.ExcludeOutOfSizeRange });
         _stress = AddRow("Compressive stress", new CheckBox { Text = "Show stress (MPa) in the report", Checked = p.ShowCompressiveStress });
@@ -59,6 +63,8 @@ internal sealed class ParametersForm : DialogBase
         p.AccumulatedFrequencyLimits = limits.OrderBy(l => l).ToList();
         p.HistogramBinWidth = (double)_binWidth.Value;
         p.HistogramMax = (double)_histMax.Value;
+        p.AcceptMinStrength = (double)_acceptMin.Value;
+        p.AcceptMaxStrength = (double)_acceptMax.Value;
         var errors = p.Validate();
         if (errors.Count > 0)
         {

@@ -80,7 +80,10 @@ internal sealed class MainForm : Form
         _historyPanel.ExportRequested += (_, list) => ExportHistoryExcel(list);
         _stsMaint.Click += (_, _) => ShowMaintenance();
 
-        _alarmPanel.ResetButton.Click += async (_, _) => await ResetAlarmsAsync();
+        _alarmPanel.ResetButton.Click += async (_, _) => await AcknowledgeAlarmsAsync();
+        _live.AcknowledgeButton.Click += async (_, _) => await AcknowledgeAlarmsAsync();
+        _report.SavePdfButton.Click += (_, _) => ExportPdf();
+        _report.PrintButton.Click += (_, _) => PrintReport();
         _live.StopButton.Click += async (_, _) => await StopTestAsync();
         _uiTimer.Tick += (_, _) => OnUiTimer();
 
@@ -305,6 +308,7 @@ internal sealed class MainForm : Form
         var ctrl = _services.Controller;
         ctrl.StateChanged += (_, state) => this.Ui(() => OnTestStateChanged(state));
         ctrl.PelletsReceived += (_, pellets) => this.Ui(() => _live.AddPellets(pellets));
+        ctrl.PelletIgnored += (_, pellet) => this.Ui(() => _live.PelletIgnored(pellet));
         ctrl.TestFinished += (_, info) => this.Ui(() => OnTestFinished(info));
 
         Text = AppTitle;
@@ -445,8 +449,11 @@ internal sealed class MainForm : Form
         if (newest is not null)
         {
             int count = _services!.Alarms.ActiveAlarms.Count;
-            _stsAlarm.Text = $"ALARM {newest.Definition.Code}: {newest.Definition.Text}" + (count > 1 ? $"  (+{count - 1} more)" : "");
-            _stsAlarm.BackColor = _flash ? UiTheme.Red : Color.FromArgb(120, 20, 20);
+            bool unacked = _services.Alarms.NewestUnacknowledged is not null;
+            _stsAlarm.Text = $"ALARM {newest.Definition.Code}: {newest.Definition.Text}" + (count > 1 ? $"  (+{count - 1} more)" : "")
+                + (unacked ? "" : "  - acknowledged");
+            // Flashes until acknowledged, then stays steady (dark red) while the fault is still there.
+            _stsAlarm.BackColor = unacked && _flash ? UiTheme.Red : Color.FromArgb(120, 20, 20);
             _stsAlarm.ForeColor = Color.White;
         }
         else
@@ -702,17 +709,40 @@ internal sealed class MainForm : Form
         }
     }
 
-    private async Task ResetAlarmsAsync()
+    /// <summary>
+    /// ACKNOWLEDGE / RESET ALARM: acknowledges the active alarms (the flashing stops) and pulses the PLC Reset
+    /// (%M4.4 with the site program, Cmd_AlarmReset with DB10). An alarm whose fault is still present stays shown.
+    /// </summary>
+    private async Task AcknowledgeAlarmsAsync()
     {
+        var codes = string.Join(", ", _services.Alarms.ActiveAlarms.Select(a => a.Definition.Code));
+        int acked = _services.Alarms.Acknowledge(DateTime.Now);
         try
         {
-            await _services.Controller.ResetAlarmsAsync();
-            _services.Audit.Write("Alarms reset", string.Join(", ", _services.Alarms.ActiveAlarms.Select(a => a.Definition.Code)));
+            if (_settings.PlcInterface == PlcInterface.MerkerTags)
+            {
+                if (PlcBitAddress.TryParse(_settings.ResetPulseAddress, out var reset))
+                {
+                    using var plc = new S7PlcService(_settings.PlcIp, _settings.PlcRack, _settings.PlcSlot);
+                    await plc.ConnectAsync(CancellationToken.None);
+                    await PlcPulse.SendAsync(plc, reset!, TimeSpan.FromMilliseconds(Math.Clamp(_settings.StartPulseMs, 50, 10_000)));
+                }
+            }
+            else
+            {
+                await _services.Controller.ResetAlarmsAsync();
+            }
+            _services.Audit.Write("Alarms acknowledged / reset", codes.Length > 0 ? codes : "no active alarm");
+            _stsFile.Text = acked > 0 ? $"{acked} alarm(s) acknowledged, reset sent to PLC" : "Reset sent to PLC";
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Reset alarms failed: " + ex.Message, "Reset Alarms", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Log.Warning(ex, "Alarm reset failed");
+            _services.Audit.Write("Alarm reset FAILED", ex.Message);
+            MessageBox.Show(this, "Alarms acknowledged, but the reset could not be sent to the PLC:" + Environment.NewLine +
+                PlcErrors.Describe(ex), "Acknowledge / Reset", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
+        _alarmPanel.RefreshActive();
     }
 
     private void OpenTest()
@@ -997,11 +1027,13 @@ internal sealed class MainForm : Form
         _services.Folders.SubFolders = cfg.SubFolders;
 
         // "Days until New Calibration" drives the calibration reminders and the expired-calibration question.
-        foreach (var item in _services.Maintenance.Items.Where(i => i.Kind == Core.Maintenance.MaintenanceKind.Calibration
-                     && (i.Name == Core.Maintenance.MaintenanceStore.ForceCalibration || i.Name == Core.Maintenance.MaintenanceStore.DiameterCalibration)))
+        foreach (var item in _services.Maintenance.Items.Where(i => i.Kind == Core.Maintenance.MaintenanceKind.Calibration))
         {
-            if (item.IntervalDays == cfg.DaysUntilNewCalibration) continue;
-            item.IntervalDays = cfg.DaysUntilNewCalibration;
+            int days = item.Name == Core.Maintenance.MaintenanceStore.ForceCalibration ? cfg.ForceCalibrationDays
+                : item.Name == Core.Maintenance.MaintenanceStore.DiameterCalibration ? cfg.DaysUntilNewCalibration
+                : item.IntervalDays;
+            if (item.IntervalDays == days) continue;
+            item.IntervalDays = days;
             _services.Maintenance.UpsertItem(item);
         }
         UpdateMaintenanceStatus();

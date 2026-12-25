@@ -44,7 +44,7 @@ internal sealed class HistoryPanel : UserControl
         excel.Click += (_, _) => ExportRequested?.Invoke(this, _results);
         filter.Controls.AddRange(new Control[]
         {
-            Lbl("From"), _from, Lbl("To"), _to, Lbl("Text"), _text, Lbl("Client"), _client,
+            Lbl("From"), _from, Lbl("To"), _to, Lbl("Text"), _text, Lbl("Supplier"), _client,
             Lbl("Operator"), _operator, Lbl("Type"), _type, _aborted, search, open, excel,
         });
         _text.KeyDown += async (_, e) =>
@@ -66,7 +66,7 @@ internal sealed class HistoryPanel : UserControl
         };
         foreach (var (name, header) in new[]
                  {
-                     ("Date", "Date of Test"), ("Id", "Identification"), ("Sample", "Sample"), ("Client", "Client"),
+                     ("Date", "Date of Test"), ("Id", "Identification"), ("Sample", "Sample"), ("Client", "Supplier"),
                      ("Operator", "Operator"), ("Type", "Type"), ("Status", "Status"), ("N", "Tested"),
                      ("Mean", "Mean (daN)"), ("SD", "SD (daN)"), ("Min", "Min (daN)"), ("Max", "Max (daN)"), ("Dia", "Diameter (mm)"),
                  })

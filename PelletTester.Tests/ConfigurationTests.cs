@@ -26,9 +26,6 @@ public class ConfigurationTests
         var record = TestData.Record();
         record.Parameters = p;
         var text = ReportTextBuilder.Build(record);
-        Assert.Contains("Test Parameters           : Minimum Value:   98 daN", text);
-        Assert.Contains("                            Maximum Value:  588 daN", text);
-        Assert.Contains("                            Delta:           78 daN", text);
         Assert.Contains("Standard                  : Fired Pellet", text);
     }
 

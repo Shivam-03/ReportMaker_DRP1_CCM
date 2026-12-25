@@ -13,6 +13,7 @@ public sealed class AlarmLog
     public const string Header = "Timestamp,Event,Code,Bit,Severity,Text";
     public const string Raised = "RAISED";
     public const string Cleared = "CLEARED";
+    public const string Acknowledged = "ACKNOWLEDGED";
 
     private static readonly ILogger Logger = Log.ForContext<AlarmLog>();
     private readonly object _lock = new();

@@ -42,6 +42,9 @@ public sealed class AppSettings
     /// <summary>PLC bit pulsed by the STOP TEST button (site tag Stop_test %M4.3).</summary>
     public string StopPulseAddress { get; set; } = Plc.PlcAddresses.StopTestPulse;
 
+    /// <summary>PLC bit pulsed by Acknowledge / Reset Alarm (site tag Reset %M4.4).</summary>
+    public string ResetPulseAddress { get; set; } = Plc.PlcAddresses.ResetPulse;
+
     // ---- Number of pellets (PLC tag "Pellet_Target_N" %MW122)
     /// <summary>Write the Number of Pellets of New Test to the PLC before the start pulse.</summary>
     public bool PelletTargetEnabled { get; set; } = true;

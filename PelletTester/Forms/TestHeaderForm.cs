@@ -5,61 +5,41 @@ using PelletTester.Core.Storage;
 
 namespace PelletTester.Forms;
 
-/// <summary>"New Test" dialog: Identification, Sample, Client, Operator ... (spec 7.1).</summary>
+/// <summary>"New Test" dialog: Identification, Sample (size fraction), Supplier, Operator, pellets, type, unit.</summary>
 internal sealed class TestHeaderForm : DialogBase
 {
     private readonly TextBox _identification;
-    private readonly TextBox _sample;
-    private readonly ComboBox _client;
+    private readonly ComboBox _sample;
+    private readonly ComboBox? _supplier;
     private readonly DateTimePicker _dateOfSample;
     private readonly DateTimePicker _timeOfSample;
     private readonly ComboBox _unit;
-    private readonly ComboBox _operator;
+    private readonly ComboBox? _operator;
     private readonly NumericUpDown _pellets;
     private readonly ComboBox _pelletType;
 
     public TestHeaderForm(AppSettings settings) : base("New Test", 860)
     {
         _identification = AddRow("Identification *", new TextBox { MaxLength = 60, CharacterCasing = CharacterCasing.Upper });
-        _sample = AddRow("Sample", new TextBox { MaxLength = 30, Text = settings.LastSampleId, CharacterCasing = CharacterCasing.Upper });
+        // Sample = pellet size fraction (fixed choices).
+        _sample = AddRow("Sample", new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList });
+        _sample.Items.AddRange(TestHeader.SampleSizes.Cast<object>().ToArray());
+        _sample.SelectedItem = TestHeader.SampleSizes.Contains(settings.LastSampleId) ? settings.LastSampleId : TestHeader.SampleSizes[0];
 
-        _client = AddRow("Client", new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 30 });
-        _client.Items.AddRange(settings.ClientHistory.Cast<object>().ToArray());
-        _client.Text = settings.LastClient;
+        // Supplier and Operator: start empty, earlier names in the list, "Remove from list" deletes one.
+        _supplier = AddHistoryRow("Supplier", settings.ClientHistory, () =>
+        {
+            if (string.Equals(settings.LastClient, _supplier!.Text.Trim(), StringComparison.OrdinalIgnoreCase)) settings.LastClient = "";
+        });
 
         // Separate date and time pickers, like the old software.
         _dateOfSample = AddRow("Sample Date", new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Now });
         _timeOfSample = AddRow("Sample Time", new DateTimePicker { Format = DateTimePickerFormat.Time, ShowUpDown = true, Value = DateTime.Now });
 
-        // Operator starts empty; names typed before are in the list, and "Remove" deletes the selected one from it.
-        _operator = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 30, Dock = DockStyle.Fill, Margin = new Padding(0, 3, 8, 3) };
-        _operator.Items.AddRange(settings.OperatorHistory.Cast<object>().ToArray());
-        var removeOperator = new Button
+        _operator = AddHistoryRow("Operator *", settings.OperatorHistory, () =>
         {
-            Text = "Remove from list",
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(8, 2, 8, 2),
-            Margin = new Padding(0, 1, 0, 1),
-            Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Bottom,
-        };
-        removeOperator.Click += (_, _) =>
-        {
-            var name = _operator.Text.Trim();
-            if (name.Length == 0) return;
-            settings.OperatorHistory.RemoveAll(o => string.Equals(o, name, StringComparison.OrdinalIgnoreCase));
-            if (string.Equals(settings.LastOperator, name, StringComparison.OrdinalIgnoreCase)) settings.LastOperator = "";
-            _operator.Items.Clear();
-            _operator.Items.AddRange(settings.OperatorHistory.Cast<object>().ToArray());
-            _operator.Text = "";
-        };
-        // Combo box takes the free width, the button keeps its own size: they never overlap.
-        var operatorRow = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Height = 42, Margin = new Padding(0) };
-        operatorRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        operatorRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        operatorRow.Controls.Add(_operator, 0, 0);
-        operatorRow.Controls.Add(removeOperator, 1, 0);
-        AddRow("Operator *", operatorRow);
+            if (string.Equals(settings.LastOperator, _operator!.Text.Trim(), StringComparison.OrdinalIgnoreCase)) settings.LastOperator = "";
+        });
 
         _pellets = AddRow("Number of Pellets", Number(TestHeader.MinPellets, TestHeader.MaxPellets, 0, settings.LastNumberOfPellets));
 
@@ -83,15 +63,52 @@ internal sealed class TestHeaderForm : DialogBase
 
     public TestHeader Header { get; private set; } = new();
 
+    /// <summary>
+    /// A drop-down with the names typed before (history) and a "Remove from list" button next to it.
+    /// New names are added to the history when the test is confirmed (AppSettings.RememberHeader).
+    /// </summary>
+    private ComboBox AddHistoryRow(string label, List<string> history, Action onRemoved)
+    {
+        var combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 30, Dock = DockStyle.Fill, Margin = new Padding(0, 3, 8, 3) };
+        combo.Items.AddRange(history.Cast<object>().ToArray());
+        var remove = new Button
+        {
+            Text = "Remove from list",
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(8, 2, 8, 2),
+            Margin = new Padding(0, 1, 0, 1),
+            Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Bottom,
+        };
+        remove.Click += (_, _) =>
+        {
+            var name = combo.Text.Trim();
+            if (name.Length == 0) return;
+            onRemoved();
+            history.RemoveAll(o => string.Equals(o, name, StringComparison.OrdinalIgnoreCase));
+            combo.Items.Clear();
+            combo.Items.AddRange(history.Cast<object>().ToArray());
+            combo.Text = "";
+        };
+        // Combo box takes the free width, the button keeps its own size: they never overlap.
+        var row = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Height = 42, Margin = new Padding(0) };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        row.Controls.Add(combo, 0, 0);
+        row.Controls.Add(remove, 1, 0);
+        AddRow(label, row);
+        return combo;
+    }
+
     protected override bool ValidateAndApply()
     {
         var header = new TestHeader
         {
             Identification = _identification.Text.Trim(),
-            SampleId = _sample.Text.Trim(),
-            Client = _client.Text.Trim(),
+            SampleId = _sample.SelectedItem as string ?? "",
+            Client = _supplier!.Text.Trim(),          // stored as "Client" in the test file, shown as Supplier
             DateOfSample = _dateOfSample.Value.Date + _timeOfSample.Value.TimeOfDay,
-            Operator = _operator.Text.Trim(),
+            Operator = _operator!.Text.Trim(),
             NumberOfPellets = (int)_pellets.Value,
             PelletType = _pelletType.SelectedItem as string ?? "Fired",
             Unit = _unit.SelectedItem as string ?? StrengthUnits.DaN,

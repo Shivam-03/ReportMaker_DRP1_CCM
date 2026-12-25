@@ -98,6 +98,9 @@ public sealed class TestController : IDisposable
 
     public event EventHandler<TestFinishedInfo>? TestFinished;
 
+    /// <summary>A pellet was crushed but not stored: its breaking point is outside the valid range.</summary>
+    public event EventHandler<PelletResult>? PelletIgnored;
+
     // ------------------------------------------------------------------ Commands
 
     /// <summary>"New Test": takes the header entered by the operator and a copy of the current parameters.</summary>
@@ -332,7 +335,7 @@ public sealed class TestController : IDisposable
                     }
                     else if (status.Complete)
                     {
-                        Finish(Current!.Results.Count >= Current.Header.NumberOfPellets ? TestStatus.Completed : TestStatus.Aborted,
+                        Finish(Current!.Results.Count + Current.IgnoredPellets >= Current.Header.NumberOfPellets ? TestStatus.Completed : TestStatus.Aborted,
                             "PLC reported complete before all pellets were received");
                     }
                     else if (status.Aborted)
@@ -371,25 +374,24 @@ public sealed class TestController : IDisposable
                     _lastCount, count, count - _lastCount - 1);
             _lastCount = count;
             if (record.Results.Count < target)
-            {
-                var pellet = new PelletResult(count, status.LastCrushValue, status.PelletDiameter, status.PelletDeformation);
-                record.Results.Add(pellet);
-                SaveInProgress(record);
-                PelletsReceived?.Invoke(this, [pellet]);
-            }
+                Store(record, new PelletResult(record.Results.Count + 1, status.LastCrushValue, status.PelletDiameter, status.PelletDeformation));
         }
+        record.PlcValues = PlcTestValues.From(status) ?? record.PlcValues;
 
         bool completeRising = status.Complete && !_lastBatchComplete;
         bool abortedRising = status.Aborted && !_lastAborted;
         _lastBatchComplete = status.Complete;
         _lastAborted = status.Aborted;
 
+        // Ignored pellets were crushed too: the PLC stops after Number of Pellets crushes.
+        int crushed = record.Results.Count + record.IgnoredPellets;
         if (record.Results.Count >= target)
             Finish(TestStatus.Completed, "");
         else if (abortedRising)
             Finish(TestStatus.Aborted, "Aborted by PLC (Test_Aborted)");
         else if (completeRising)
-            Finish(TestStatus.Aborted, $"PLC reported Batch_Complete after {record.Results.Count} of {target} pellets");
+            Finish(crushed >= target ? TestStatus.Completed : TestStatus.Aborted,
+                $"PLC reported Batch_Complete after {crushed} of {target} pellets");
     }
 
     /// <summary>Reads the new DB11 elements up to Act_PelletCounter in one block read.</summary>
@@ -398,7 +400,7 @@ public sealed class TestController : IDisposable
         var record = Current!;
         int target = record.Header.NumberOfPellets;
         int counter = Math.Min((int)status.PelletCounter, target);
-        int have = record.Results.Count;
+        int have = record.Results.Count + record.IgnoredPellets; // DB11 elements already read
         if (status.PelletCounter < have)
         {
             Logger.Warning("PLC pellet counter went back from {Have} to {Counter} - ignored", have, status.PelletCounter);
@@ -407,9 +409,26 @@ public sealed class TestController : IDisposable
         if (counter <= have) return;
 
         var pellets = await Plc.ReadPelletsAsync(have + 1, counter, ct).ConfigureAwait(false);
-        record.Results.AddRange(pellets);
+        foreach (var p in pellets)
+            Store(record, p with { Number = record.Results.Count + 1 });
+    }
+
+    /// <summary>Stores a pellet if its breaking point is in the valid range, otherwise counts it as ignored.</summary>
+    private void Store(TestRecord record, PelletResult pellet)
+    {
+        if (record.Parameters.IsAccepted(pellet.Strength))
+        {
+            record.Results.Add(pellet);
+            PelletsReceived?.Invoke(this, [pellet]);
+        }
+        else
+        {
+            record.IgnoredPellets++;
+            Logger.Information("Pellet ignored: breaking point {Strength} daN outside {Min}..{Max}",
+                pellet.Strength, record.Parameters.AcceptMinStrength, record.Parameters.AcceptMaxStrength);
+            PelletIgnored?.Invoke(this, pellet);
+        }
         SaveInProgress(record);
-        PelletsReceived?.Invoke(this, pellets);
     }
 
     private async Task CheckCommunicationTimeoutAsync()

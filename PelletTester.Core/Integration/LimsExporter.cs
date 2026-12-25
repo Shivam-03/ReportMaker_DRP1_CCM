@@ -72,7 +72,7 @@ public sealed class LimsExporter
             abortReason = r.AbortReason,
             identification = r.Header.Identification,
             sampleId = r.Header.SampleId,
-            client = r.Header.Client,
+            supplier = r.Header.Client,
             @operator = r.Header.Operator,
             user = r.CreatedBy,
             pelletType = r.Header.PelletType,

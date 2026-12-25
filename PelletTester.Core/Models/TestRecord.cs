@@ -35,6 +35,12 @@ public sealed class TestRecord
     /// <summary>Logged-in user who ran the test (audit trail / traceability).</summary>
     public string? CreatedBy { get; set; }
 
+    /// <summary>Pellets crushed by the machine but not stored (breaking point outside the valid range).</summary>
+    public int IgnoredPellets { get; set; }
+
+    /// <summary>Minimum / Maximum Value, Delta and Nabla as received from the PLC (null = not received).</summary>
+    public PlcTestValues? PlcValues { get; set; }
+
     /// <summary>Machine serial number (Configuration > General).</summary>
     public string? MachineSerialNumber { get; set; }
 
@@ -50,6 +56,23 @@ public sealed class TestRecord
         TestStatus.Completed => "COMPLETED",
         _ => $"IN PROGRESS — {Results.Count} of {Header.NumberOfPellets} pellets",
     };
+}
+
+/// <summary>Test parameters read from the PLC (Min_Load_Threshold, Max_Load_Limit, Set_Drop_After_Peak, Set_Time_After_Peak).</summary>
+public sealed class PlcTestValues
+{
+    public double? MinimumValue { get; set; }
+    public double? MaximumValue { get; set; }
+    public double? Delta { get; set; }
+    public double? NablaMs { get; set; }
+
+    /// <summary>Only values the PLC actually sends (> 0); null when it sends none.</summary>
+    public static PlcTestValues? From(MachineStatus s)
+    {
+        static double? V(float f) => f > 0 && !float.IsNaN(f) && !float.IsInfinity(f) ? f : null;
+        var v = new PlcTestValues { MinimumValue = V(s.SetMinForce), MaximumValue = V(s.SetMaxForce), Delta = V(s.SetDelta), NablaMs = V(s.SetNabla) };
+        return v.MinimumValue is null && v.MaximumValue is null && v.Delta is null && v.NablaMs is null ? null : v;
+    }
 }
 
 /// <summary>Calibration dates copied into each test so the report shows the state at test time.</summary>

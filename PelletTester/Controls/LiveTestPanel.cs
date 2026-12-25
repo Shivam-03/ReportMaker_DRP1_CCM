@@ -20,8 +20,6 @@ internal sealed class LiveTestPanel : UserControl
     private readonly Label _testState;
     private readonly Label _stats;
     private readonly Label _liveExtra;
-    private readonly StatusLamp _lampReady = new("Ready", UiTheme.Green);
-    private readonly StatusLamp _lampAuto = new("Auto", UiTheme.Green);
     private readonly StatusLamp _lampPump = new("Pump Running", UiTheme.Green) { Width = 175 };
     private readonly StatusLamp _lampAlarm = new("Alarm", UiTheme.Red);
     private readonly DataGridView _grid;
@@ -88,13 +86,29 @@ internal sealed class LiveTestPanel : UserControl
             TextAlign = ContentAlignment.MiddleRight,
         };
         left.Controls.Add(_counter);
+        _tested = new Label { AutoSize = true, MaximumSize = new Size(ColumnWidth, 0), MinimumSize = new Size(ColumnWidth, 24), Font = UiTheme.UiFont(11f, FontStyle.Bold) };
+        left.Controls.Add(_tested);
+        _progress = new ProgressBar { Width = ColumnWidth, Height = 18, Minimum = 0, Maximum = 100, Margin = new Padding(3, 2, 3, 6) };
+        left.Controls.Add(_progress);
         _testState = new Label { AutoSize = true, MaximumSize = new Size(ColumnWidth, 0), MinimumSize = new Size(ColumnWidth, 26), Font = UiTheme.UiFont(10.5f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleRight, Text = "Idle" };
         left.Controls.Add(_testState);
 
         left.Controls.Add(Caption("MACHINE"));
         var lamps = new FlowLayoutPanel { Width = ColumnWidth, Height = 90, FlowDirection = FlowDirection.LeftToRight, WrapContents = true };
-        lamps.Controls.AddRange(new Control[] { _lampReady, _lampPump, _lampAuto, _lampAlarm });
+        lamps.Controls.AddRange(new Control[] { _lampPump, _lampAlarm });
         left.Controls.Add(lamps);
+        AcknowledgeButton = new Button
+        {
+            Text = "ACKNOWLEDGE / RESET ALARM",
+            Width = ColumnWidth,
+            Height = 44,
+            Font = UiTheme.UiFont(11f, FontStyle.Bold),
+            BackColor = UiTheme.Amber,
+            ForeColor = Color.Black,
+            FlatStyle = FlatStyle.Flat,
+            UseVisualStyleBackColor = false,
+        };
+        left.Controls.Add(AcknowledgeButton);
 
         left.Controls.Add(Caption("RUNNING STATISTICS"));
         _stats = new Label { AutoSize = true, MaximumSize = new Size(ColumnWidth, 0), MinimumSize = new Size(ColumnWidth, 100), Font = new Font("Consolas", 11f), Text = "" };
@@ -132,8 +146,6 @@ internal sealed class LiveTestPanel : UserControl
         _grid.Columns.Add("No", "No");
         _grid.Columns.Add("Strength", "Strength (daN)");
         _grid.Columns.Add("Diameter", "Diameter (mm)");
-        _grid.Columns.Add("Deformation", "Deformation (mm)");
-        _grid.Columns.Add("Stress", "Stress (MPa)");
         foreach (DataGridViewColumn col in _grid.Columns)
         {
             col.SortMode = DataGridViewColumnSortMode.NotSortable;
@@ -168,6 +180,14 @@ internal sealed class LiveTestPanel : UserControl
 
     private const int ColumnWidth = 380;
 
+    private readonly Label _tested;
+    private readonly ProgressBar _progress;
+    private int _plcCount = -1;
+    private int _ignored;
+
+    /// <summary>Acknowledges the active alarms and pulses the PLC Reset (wired by the main form).</summary>
+    public Button AcknowledgeButton { get; private set; } = null!;
+
     /// <summary>Rectangular STOP TEST button under the running statistics (wired by the main form).</summary>
     public Button StopButton { get; private set; } = null!;
 
@@ -194,16 +214,44 @@ internal sealed class LiveTestPanel : UserControl
             _header.Text = "No test. Press \"New Test\" to enter the test data.";
             _counter.Text = "0 / 0";
             _stats.Text = "";
+            _ignored = 0;
+            UpdateTestedLine();
             return;
         }
 
         var h = record.Header;
         _header.Text =
-            $"{h.Identification}   |   Sample: {h.SampleId}   |   Client: {h.Client}   |   Operator: {h.Operator}{Environment.NewLine}" +
+            $"{h.Identification}   |   Sample: {h.SampleId}   |   Supplier: {h.Client}   |   Operator: {h.Operator}{Environment.NewLine}" +
             $"Pellets: {h.NumberOfPellets}   |   Type: {h.PelletType}   |   Date of sample: {h.DateOfSample.ToString("g", CultureInfo.CurrentCulture)}" +
             (record.StartTime is { } st ? $"   |   Started: {st.ToString("g", CultureInfo.CurrentCulture)}" : "");
+        _ignored = record.IgnoredPellets;
         AddRows(record.Results);
         UpdateCounters();
+    }
+
+    /// <summary>A pellet outside the valid breaking-point range was not stored.</summary>
+    public void PelletIgnored(PelletResult pellet)
+    {
+        _ignored++;
+        UpdateTestedLine();
+    }
+
+    /// <summary>"Pellets tested: 7 of 10" line and progress bar (valid pellets; ignored and PLC count in brackets).</summary>
+    private void UpdateTestedLine()
+    {
+        if (_record is null)
+        {
+            _tested.Text = "Pellets tested: -";
+            _progress.Value = 0;
+            return;
+        }
+        int done = _record.Results.Count;
+        int target = Math.Max(1, _record.Header.NumberOfPellets);
+        var extra = new List<string>();
+        if (_ignored > 0) extra.Add($"{_ignored} ignored");
+        if (_plcCount >= 0) extra.Add($"PLC count {_plcCount}");
+        _tested.Text = $"Pellets tested: {done} of {_record.Header.NumberOfPellets}" + (extra.Count > 0 ? $"  ({string.Join(", ", extra)})" : "");
+        _progress.Value = Math.Clamp(done * 100 / target, 0, 100);
     }
 
     /// <summary>New pellets read from the PLC.</summary>
@@ -219,8 +267,7 @@ internal sealed class LiveTestPanel : UserControl
         foreach (var p in pellets)
         {
             double shown = StrengthUnits.FromDaN(p.Strength, _record?.Header.Unit);
-            int i = _grid.Rows.Add(p.Number, Statistics.RoundStrength(shown).ToString(c), p.Diameter.ToString("0.00", c),
-                p.Deformation.ToString("0.00", c), CompressiveStress.Hiramatsu(p.Strength, p.Diameter).ToString("0.00", c));
+            int i = _grid.Rows.Add(p.Number, Statistics.RoundStrength(shown).ToString(c), p.Diameter.ToString("0.00", c));
             if (p.IsOutsideSizeRange(_parameters))
                 _grid.Rows[i].DefaultCellStyle.BackColor = UiTheme.OutOfRangeBack;
         }
@@ -233,6 +280,7 @@ internal sealed class LiveTestPanel : UserControl
         if (_record is null) return;
         var results = _record.Results;
         _counter.Text = $"{results.Count} / {_record.Header.NumberOfPellets}";
+        UpdateTestedLine();
         if (results.Count == 0)
         {
             _stats.Text = "Mean   -\nMin    -\nMax    -";
@@ -263,8 +311,8 @@ internal sealed class LiveTestPanel : UserControl
         {
             _force.Text = "---";
             _liveExtra.Text = "PLC offline";
-            _lampReady.On = _lampAuto.On = _lampPump.On = false;
-            _lampAlarm.On = hasActiveAlarm;
+            _lampPump.On = false;
+            _lampAlarm.On = false; // offline is not an alarm
             return;
         }
 
@@ -272,10 +320,10 @@ internal sealed class LiveTestPanel : UserControl
         _liveExtra.Text = status.FromMerkers
             ? $"Peak {status.PeakWeight.ToString("0.0", c)}  Last crush {status.LastCrushValue.ToString("0.0", c)}  Phase {status.Phase}  Count {status.PelletCounter}/{status.PelletTarget}"
             : $"Position {status.PositionMm.ToString("0.00", c)} mm   Pressure {status.PressureBar.ToString("0.0", c)} bar";
-        _lampReady.On = status.Ready;
-        _lampAuto.On = status.AutoMode;
         _lampPump.On = status.PumpOn;
-        _lampAlarm.On = status.AlarmActive || hasActiveAlarm;
+        _lampAlarm.On = status.AlarmActive; // red only for a real fault bit from the PLC
+        if (status.FromMerkers) _plcCount = status.PelletCounter;
+        UpdateTestedLine();
 
         double t = _clock.Elapsed.TotalSeconds;
         _forceHistory.Enqueue((t, status.ForceDaN));

@@ -97,7 +97,10 @@ public sealed class FeatureTests : IDisposable
             store.MarkDone(cal.Id, now.AddDays(-10), "admin", "CERT-1", "");
         Assert.False(store.CalibrationExpired(now));
         Assert.True(store.CalibrationExpired(now.AddDays(360)));
-        Assert.Contains(store.DueItems(now.AddDays(350)), d => d.Item.Name == MaintenanceStore.ForceCalibration && d.State == DueState.DueSoon);
+        // Force calibration every 6 months (182 days): done 10 days ago -> due in 172 days
+        Assert.Equal(182, store.Items.First(i => i.Name == MaintenanceStore.ForceCalibration).IntervalDays);
+        Assert.Contains(store.DueItems(now.AddDays(165)), d => d.Item.Name == MaintenanceStore.ForceCalibration && d.State == DueState.DueSoon);
+        Assert.Contains(store.DueItems(now.AddDays(180)), d => d.Item.Name == MaintenanceStore.ForceCalibration && d.State == DueState.Overdue);
 
         var platen = store.Items.First(i => i.IntervalPellets > 0);
         store.MarkDone(platen.Id, now, "admin", "", "");
@@ -216,5 +219,37 @@ public sealed class FeatureTests : IDisposable
         ExcelExporter.ExportHistory(summaries, P("history.xlsx"));
         using var hw = new XLWorkbook(P("history.xlsx"));
         Assert.Equal("BSC #27 FINAL SAMPLE", hw.Worksheet("Tests").Cell(2, 2).GetString());
+    }
+}
+
+public class AlarmAcknowledgeTests
+{
+    [Fact]
+    public void Acknowledge_StopsFlashing_NewAlarmFlashesAgain()
+    {
+        var alarms = new PelletTester.Core.Alarms.AlarmManager(AlarmDefinition.Defaults(), null);
+        var t = DateTime.Now;
+        alarms.Update(1u << 5, t);                       // A006 force overload
+        Assert.NotNull(alarms.NewestUnacknowledged);
+
+        Assert.Equal(1, alarms.Acknowledge(t));
+        Assert.Null(alarms.NewestUnacknowledged);         // acknowledged: no flashing
+        Assert.NotNull(alarms.NewestActive);              // but still shown while the fault is there
+
+        alarms.Update((1u << 5) | (1u << 8), t);          // A009 door open comes later
+        Assert.Equal("A009", alarms.NewestUnacknowledged!.Definition.Code);
+
+        alarms.Update(0, t);                              // faults gone
+        Assert.Null(alarms.NewestActive);
+    }
+
+    [Fact]
+    public void QAlarmOutputAlone_IsNotAnAlarm()
+    {
+        var m = new byte[PelletTester.Core.Plc.PlcAddresses.MerkerReadLength];
+        m[4] = 0b0000_0001; // %M4.0 Q_Alarm only
+        var s = MachineStatus.DecodeMerkers(m, DateTime.Now);
+        Assert.False(s.AlarmActive);
+        Assert.Equal(0u, s.AlarmBits);
     }
 }

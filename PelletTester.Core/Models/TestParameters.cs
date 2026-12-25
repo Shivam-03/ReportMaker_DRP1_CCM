@@ -49,6 +49,16 @@ public sealed class TestParameters
 
     public bool UseIso4700 { get; set; }
 
+    /// <summary>
+    /// Valid breaking-point range (daN). Pellets below <see cref="AcceptMinStrength"/> or above
+    /// <see cref="AcceptMaxStrength"/> are not stored or counted (0 = no limit).
+    /// </summary>
+    public double AcceptMinStrength { get; set; } = 50;
+    public double AcceptMaxStrength { get; set; } = 700;
+
+    public bool IsAccepted(double strengthDaN) =>
+        strengthDaN >= AcceptMinStrength && (AcceptMaxStrength <= 0 || strengthDaN <= AcceptMaxStrength);
+
     /// <summary>Standard used, e.g. "Fired Pellet - ISO 4700:1996" (printed in the report).</summary>
     public string StandardName { get; set; } = "";
 
@@ -75,6 +85,10 @@ public sealed class TestParameters
         Check(e, SizeRangeMin, 0, 100, "Size range min");
         Check(e, SizeRangeMax, 0, 100, "Size range max");
         if (SizeRangeMin >= SizeRangeMax) e.Add("Size range min must be less than size range max.");
+        Check(e, AcceptMinStrength, 0, 100000, "Minimum valid breaking point");
+        Check(e, AcceptMaxStrength, 0, 100000, "Maximum valid breaking point");
+        if (AcceptMaxStrength > 0 && AcceptMaxStrength <= AcceptMinStrength)
+            e.Add("Maximum valid breaking point must be greater than the minimum (or 0 = no limit).");
         Check(e, HistogramBinWidth, 1, 1000, "Histogram bin width");
         Check(e, HistogramMax, 1, 10000, "Histogram max");
         if (HistogramBinWidth > 0 && HistogramMax / HistogramBinWidth > 200)

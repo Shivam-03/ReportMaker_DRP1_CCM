@@ -18,7 +18,7 @@ internal sealed class AlarmPanel : UserControl
         BackColor = UiTheme.Background;
         Padding = new Padding(8);
 
-        ResetButton = UiTheme.BigButton("Reset Alarms", UiTheme.Amber, 170);
+        ResetButton = UiTheme.BigButton("Acknowledge / Reset", UiTheme.Amber, 220);
 
         var activeHeader = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 54, FlowDirection = FlowDirection.LeftToRight };
         activeHeader.Controls.Add(new Label

@@ -10,13 +10,16 @@ public sealed class TestHeader
     /// <summary>As in the old software; each type has its own standard (Configuration > Standards).</summary>
     public static readonly string[] PelletTypes = ["Fired", "Reduced"];
 
+    /// <summary>Sample = pellet size fraction chosen in New Test.</summary>
+    public static readonly string[] SampleSizes = ["10-12.5 mm", "12.5-16 mm"];
+
     /// <summary>e.g. "BSC #27 FINAL SAMPLE" (required).</summary>
     public string Identification { get; set; } = "";
 
-    /// <summary>e.g. "IOP".</summary>
+    /// <summary>Pellet size fraction, e.g. "10-12.5 mm" (<see cref="SampleSizes"/>).</summary>
     public string SampleId { get; set; } = "";
 
-    /// <summary>e.g. "ESI".</summary>
+    /// <summary>Supplier (stored under the old name "Client" so existing test files still open).</summary>
     public string Client { get; set; } = "";
 
     /// <summary>Set automatically to the test start time.</summary>

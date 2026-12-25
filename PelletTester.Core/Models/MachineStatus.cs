@@ -97,7 +97,8 @@ public sealed record MachineStatus
         ushort alarmWord1 = S7Codec.GetWord(m, PlcAddresses.MW_AlarmWord1);
         ushort alarmWord2 = S7Codec.GetWord(m, PlcAddresses.MW_AlarmWord2);
         bool testRunning = Bit(m, PlcAddresses.M_TestRunning);
-        bool alarm = Bit(m, PlcAddresses.M_QAlarm) || overload || alarmWord1 != 0 || alarmWord2 != 0;
+        // Real alarm = a fault bit (Overload_Fault or AlarmWord1/2). Q_Alarm (%M4.0) is the alarm output, not a fault.
+        bool alarm = overload || alarmWord1 != 0 || alarmWord2 != 0;
         short phase = S7Codec.GetInt(m, PlcAddresses.MW_Phase);
         bool complete = Bit(m, PlcAddresses.M_BatchComplete);
 
@@ -134,11 +135,13 @@ public sealed record MachineStatus
             NetWeight = S7Codec.GetReal(m, PlcAddresses.MD_NetWeight),
             SetMinForce = S7Codec.GetReal(m, PlcAddresses.MD_MinLoadThreshold),
             SetMaxForce = S7Codec.GetReal(m, PlcAddresses.MD_MaxLoadLimit),
+            SetDelta = S7Codec.GetReal(m, PlcAddresses.MD_SetDropAfterPeak),
+            SetNabla = S7Codec.GetReal(m, PlcAddresses.MD_SetTimeAfterPeak),
             Inputs = (ushort)inputs,
             Outputs = (ushort)outputs,
             // Overload_Fault -> alarm bit 5 (A006 "Force overload"); Q_Alarm alone -> bit 31 (shown as undefined alarm bit).
             AlarmWord1 = (ushort)(alarmWord1 | (overload ? 1 << 5 : 0)),
-            AlarmWord2 = (ushort)(alarmWord2 | (Bit(m, PlcAddresses.M_QAlarm) && !overload && alarmWord1 == 0 && alarmWord2 == 0 ? 1 << 15 : 0)),
+            AlarmWord2 = alarmWord2,
         };
     }
 

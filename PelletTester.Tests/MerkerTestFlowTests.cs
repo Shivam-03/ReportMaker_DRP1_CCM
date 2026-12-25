@@ -58,8 +58,9 @@ public sealed class MerkerTestFlowTests : IAsyncLifetime
         await Real(PlcAddresses.MD_InitialDiameter, diameter);
         await Real(PlcAddresses.MD_Deformation, deformation);
         await Int(PlcAddresses.MW_PelletCount, n);
-        int seen = _controller.Current!.Results.Count;
-        await WaitUntil(() => _controller.Current!.Results.Count > seen || _controller.State != TestState.Running);
+        int Handled() => _controller.Current!.Results.Count + _controller.Current.IgnoredPellets;
+        int seen = Handled();
+        await WaitUntil(() => Handled() > seen || _controller.State != TestState.Running);
     }
 
     private static TestHeader Header(int n) => new() { Identification = "SITE", Operator = "OP", NumberOfPellets = n };
@@ -112,6 +113,46 @@ public sealed class MerkerTestFlowTests : IAsyncLifetime
         Assert.Equal(TestStatus.Aborted, info.Record.Status);
         Assert.Equal(2, info.Record.Results.Count);
         Assert.Contains("Batch_Complete after 2 of 100", info.Record.AbortReason);
+    }
+
+    [Fact]
+    public async Task PelletsOutside50To700_AreIgnored_AndBatchCompleteFinishesTheTest()
+    {
+        var finished = new TaskCompletionSource<TestFinishedInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _controller.TestFinished += (_, i) => finished.TrySetResult(i);
+        int ignored = 0;
+        _controller.PelletIgnored += (_, _) => Interlocked.Increment(ref ignored);
+        _controller.NewTest(Header(4), new TestParameters());
+        await _controller.BeginMerkerTestAsync(_poller.LastStatus);
+
+        await CrushPellet(1, 30, 11, 0.4f);    // below 50 -> ignored
+        await WaitUntil(() => Volatile.Read(ref ignored) == 1);
+        await CrushPellet(2, 320, 11, 0.4f);
+        await CrushPellet(3, 750, 11, 0.4f);   // above 700 -> ignored
+        await WaitUntil(() => Volatile.Read(ref ignored) == 2);
+        await CrushPellet(4, 700, 11, 0.4f);   // exactly 700 is valid
+        await Bit(PlcAddresses.M_BatchComplete, true); // the PLC crushed its 4 pellets
+
+        var info = await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(TestStatus.Completed, info.Record.Status);
+        Assert.Equal([320.0, 700.0], info.Record.Results.Select(p => p.Strength));
+        Assert.Equal([1, 2], info.Record.Results.Select(p => p.Number));
+        Assert.Equal(2, info.Record.IgnoredPellets);
+    }
+
+    [Fact]
+    public async Task PlcTestParameters_AreCapturedIntoTheRecord()
+    {
+        await Real(PlcAddresses.MD_MinLoadThreshold, 98);
+        await Real(PlcAddresses.MD_SetTimeAfterPeak, 500);
+        _controller.NewTest(Header(1), new TestParameters());
+        await _controller.BeginMerkerTestAsync(_poller.LastStatus);
+        await CrushPellet(1, 300, 11, 0.4f);
+        await WaitUntil(() => _controller.State == TestState.Completed);
+        var v = _controller.Current!.PlcValues!;
+        Assert.Equal(98, v.MinimumValue);
+        Assert.Equal(500, v.NablaMs);
+        Assert.Null(v.MaximumValue); // not sent by the PLC
     }
 
     [Fact]

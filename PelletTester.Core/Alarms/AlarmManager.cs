@@ -62,6 +62,24 @@ public sealed class AlarmManager
 
     public AlarmEvent? NewestActive => ActiveAlarms.FirstOrDefault();
 
+    /// <summary>Newest active alarm the operator has not acknowledged yet (drives the flashing).</summary>
+    public AlarmEvent? NewestUnacknowledged => ActiveAlarms.FirstOrDefault(a => !a.IsAcknowledged);
+
+    /// <summary>Acknowledges all active alarms (written to the alarm log). Returns how many were acknowledged.</summary>
+    public int Acknowledge(DateTime now)
+    {
+        List<AlarmEvent> acked;
+        lock (_lock)
+        {
+            acked = _active.Values.Where(a => !a.IsAcknowledged).ToList();
+            foreach (var a in acked) a.AcknowledgedAt = now;
+        }
+        foreach (var a in acked)
+            _log?.Append(AlarmLog.Acknowledged, a.Definition, now);
+        if (acked.Count > 0) AlarmsChanged?.Invoke(this, EventArgs.Empty);
+        return acked.Count;
+    }
+
     public AlarmDefinition DefinitionFor(int bit)
     {
         lock (_lock)

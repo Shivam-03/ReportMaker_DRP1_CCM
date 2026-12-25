@@ -13,5 +13,10 @@ public sealed class AlarmEvent
     public DateTime RaisedAt { get; }
     public DateTime? ClearedAt { get; set; }
 
+    /// <summary>When the operator acknowledged the alarm (stops the flashing; null = not acknowledged).</summary>
+    public DateTime? AcknowledgedAt { get; set; }
+
+    public bool IsAcknowledged => AcknowledgedAt is not null;
+
     public bool IsActive => ClearedAt is null;
 }

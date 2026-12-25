@@ -34,7 +34,6 @@ public static class ReportTextBuilder
     public const int Columns = 5;
 
     private const int LabelWidth = 26;      // "Identification            : "
-    private const int ParamLabelWidth = 14; // "Minimum Value:"
     private const int FreqColumnWidth = 10;
 
     public static string Build(TestRecord record, ReportOptions? options = null)
@@ -59,17 +58,13 @@ public static class ReportTextBuilder
         sb.AppendLine("TEST DATA:");
         Field(sb, "Identification", h.Identification);
         Field(sb, "Sample", h.SampleId);
-        Field(sb, "Client", h.Client);
+        Field(sb, "Supplier", h.Client);
         Field(sb, "Date of Test", FormatDate(h.DateOfTest ?? record.StartTime, c));
         Field(sb, "Date of Sample", FormatDate(h.DateOfSample, c));
         Field(sb, "Operator", h.Operator);
         Field(sb, "Number of Pellets", h.NumberOfPellets.ToString(c));
         Field(sb, "Pellets Type", h.PelletType);
         Field(sb, "Unit", unit);
-        Field(sb, "Test Parameters", Param("Minimum Value:", p.MinimumValue, "daN", c));
-        Field(sb, null, Param("Maximum Value:", p.MaximumValue, "daN", c));
-        Field(sb, null, Param("Delta:", p.Delta, "daN", c));
-        Field(sb, null, Param("Nabla:", p.Nabla, "ms", c));
         if (!string.IsNullOrWhiteSpace(p.StandardName))
             Field(sb, "Standard", p.StandardName);
         if (!string.IsNullOrWhiteSpace(record.MachineSerialNumber))
@@ -111,22 +106,28 @@ public static class ReportTextBuilder
         bool any = stats.UsedCount > 0;
         sb.AppendLine("TEST STATISTICS:");
         Field(sb, "Number of tested pellets", stats.TestedCount.ToString(c));
+        if (record.IgnoredPellets > 0)
+            Field(sb, "Pellets ignored", string.Format(c, "{0} (breaking point below {1:0} or above {2:0} daN)",
+                record.IgnoredPellets, p.AcceptMinStrength, p.AcceptMaxStrength));
         if (stats.OutOfRangeExcluded)
             Field(sb, "Pellets used in statistics", stats.UsedCount.ToString(c));
         Field(sb, "Size Range", string.Format(c, "{0:0.00} mm to {1:0.00} mm", p.SizeRangeMin, p.SizeRangeMax));
         Field(sb, "Crushing Strength (mean)", any ? stats.AverageStrength.ToString("0.0", c) + " " + unit : "-");
         Field(sb, "Standard Deviation", stats.UsedCount > 1 ? stats.StandardDeviation.ToString("0.0", c) + " " + unit : "-");
         Field(sb, "Test Speed", (p.Speed * 60).ToString("0.0", c) + " mm/min");
-        Field(sb, "Minimum Value", any ? Statistics.RoundStrength(stats.MinimumStrength).ToString(c) + " " + unit : "-");
-        Field(sb, "Maximum Value", any ? Statistics.RoundStrength(stats.MaximumStrength).ToString(c) + " " + unit : "-");
-        Field(sb, "Average Initial Diameter", any ? stats.AverageDiameter.ToString("0.00", c) + " mm" : "-");
-        Field(sb, "Average Deformation", any ? stats.AverageDeformation.ToString("0.00", c) + " mm" : "-");
-        if (p.ShowCompressiveStress)
-            Field(sb, "Compressive Stress (mean)", any
-                ? Statistics.AverageStress(record.Results, p).ToString("0.00", c) + " " + CompressiveStress.Unit + "  (2.8 F / (pi d^2))"
-                : "-");
-        Field(sb, "Pellets outside size range", stats.OutsideSizeRangeCount.ToString(c)
-            + (stats.OutOfRangeExcluded && stats.OutsideSizeRangeCount > 0 ? " (excluded from statistics)" : ""));
+        // Test parameters: the PLC's value when it sends one, otherwise calculated from this test's pellets.
+        var plc = record.PlcValues;
+        string Force(double daN) => Statistics.RoundStrength(StrengthUnits.FromDaN(daN, unit)).ToString(c) + " " + unit;
+        string FromData(double v) => any ? Statistics.RoundStrength(v).ToString(c) + " " + unit : "-";
+        Field(sb, "Minimum Value", plc?.MinimumValue is { } pMin ? Force(pMin) + "  (PLC)" : FromData(stats.MinimumStrength));
+        Field(sb, "Maximum Value", plc?.MaximumValue is { } pMax ? Force(pMax) + "  (PLC)" : FromData(stats.MaximumStrength));
+        Field(sb, "Delta", plc?.Delta is { } pDelta ? Force(pDelta) + "  (PLC)"
+            : any ? FromData(stats.MaximumStrength - stats.MinimumStrength) + "  (maximum - minimum)" : "-");
+        Field(sb, "Nabla", plc?.NablaMs is { } pNabla ? pNabla.ToString("0", c) + " ms  (PLC)"
+            : any ? FromData(stats.AverageStrength) + "  (average)" : "-");
+        if (plc?.MinimumValue is not null || plc?.MaximumValue is not null)
+            Field(sb, "Lowest / Highest Strength", any
+                ? $"{FromData(stats.MinimumStrength)} / {FromData(stats.MaximumStrength)}" : "-");
         sb.AppendLine();
 
         var strengths = Statistics.UsedPellets(results, p).Select(r => r.Strength).ToList();
@@ -190,9 +191,6 @@ public static class ReportTextBuilder
         sb.AppendLine(label is null
             ? new string(' ', LabelWidth + 2) + value
             : label.PadRight(LabelWidth) + ": " + value);
-
-    private static string Param(string label, double value, string unit, CultureInfo c) =>
-        label.PadRight(ParamLabelWidth) + Math.Round(value, MidpointRounding.AwayFromZero).ToString("0", c).PadLeft(5) + " " + unit;
 
     private static string FreqRow(IEnumerable<string> cells) =>
         string.Join("  ", cells.Select(x => x.PadLeft(FreqColumnWidth)));

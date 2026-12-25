@@ -94,7 +94,7 @@ public sealed class TestFileStore
 
         Kv("Identification", h.Identification);
         Kv("Sample", h.SampleId);
-        Kv("Client", h.Client);
+        Kv("Supplier", h.Client);
         Kv("Date of Test", (h.DateOfTest ?? record.StartTime)?.ToString("s", inv));
         Kv("Date of Sample", h.DateOfSample.ToString("s", inv));
         Kv("Operator", h.Operator);

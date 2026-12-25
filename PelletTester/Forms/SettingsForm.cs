@@ -20,7 +20,7 @@ internal sealed class SettingsForm : DialogBase
     private readonly CheckBox _pulseEnabled, _targetEnabled;
     private readonly ComboBox _interface;
     private readonly TextBox _alive;
-    private readonly TextBox _stopAddress;
+    private readonly TextBox _stopAddress, _resetAddress;
     private readonly TextBox _targetAddress;
     private readonly TextBox _pulseAddress;
     private readonly NumericUpDown _pulseMs;
@@ -46,6 +46,7 @@ internal sealed class SettingsForm : DialogBase
         _pulseAddress = AddRow("Pulse address", new TextBox { Text = _settings.StartPulseAddress, PlaceholderText = "%M4.2" });
         _pulseMs = AddRow("Pulse length (ms)", Number(50, 10000, 0, _settings.StartPulseMs, 50));
         _stopAddress = AddRow("STOP TEST pulse address", new TextBox { Text = _settings.StopPulseAddress, PlaceholderText = "%M4.3" });
+        _resetAddress = AddRow("Alarm reset pulse address", new TextBox { Text = _settings.ResetPulseAddress, PlaceholderText = "%M4.4" });
 
 
         AddSection("Reports (data folder: Diagnostics > Configuration > General)");
@@ -98,6 +99,12 @@ internal sealed class SettingsForm : DialogBase
             return false;
         }
 
+        if (!Core.Plc.PlcBitAddress.TryParse(_resetAddress.Text, out var reset))
+        {
+            Error("Alarm reset pulse address: use a merker like %M4.4.");
+            return false;
+        }
+
         Core.Plc.PlcBitAddress? alive = null;
         if (_alive.Text.Trim().Length > 0 && !Core.Plc.PlcBitAddress.TryParse(_alive.Text, out alive))
         {
@@ -129,6 +136,7 @@ internal sealed class SettingsForm : DialogBase
         _settings.PollIntervalMs = (int)_poll.Value;
         _settings.PlcAliveBit = alive?.ToString() ?? "";
         _settings.StopPulseAddress = stop!.ToString();
+        _settings.ResetPulseAddress = reset!.ToString();
         _settings.PlcInterface = _interface.SelectedIndex == 0 ? Core.Plc.PlcInterface.MerkerTags : Core.Plc.PlcInterface.DataBlocks;
         _settings.CompanyName = string.IsNullOrWhiteSpace(_company.Text) ? Core.Reports.ReportOptions.DefaultCompanyLine : _company.Text.Trim();
         _settings.AutoPrint = _autoPrint.Checked;
