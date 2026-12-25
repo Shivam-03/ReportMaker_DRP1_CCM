@@ -247,7 +247,7 @@ internal sealed class MainForm : Form
         _tbStart = Btn("START", async (_, _) => await StartTestAsync(), UiTheme.Green);
         _tbStop = Btn("STOP", async (_, _) => await StopTestAsync(), UiTheme.Red);
         tool.Items.Add(new ToolStripSeparator());
-        _tbReset = Btn("Reset Alarms", async (_, _) => await ResetAlarmsAsync());
+        _tbReset = Btn("Reset Alarms", async (_, _) => await AcknowledgeAlarmsAsync());
         _tbReset.Width = 140;
         tool.Items.Add(new ToolStripSeparator());
         Btn("Close", (_, _) => Close());
