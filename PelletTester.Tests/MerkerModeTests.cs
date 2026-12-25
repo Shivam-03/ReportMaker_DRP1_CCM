@@ -161,3 +161,22 @@ public class MerkerModeTests
         }
     }
 }
+
+public class ForceUnitTests
+{
+    [Fact]
+    public void KgfFromPlc_IsConvertedToDaN()
+    {
+        var m = new byte[PlcAddresses.MerkerReadLength];
+        S7Codec.SetReal(m, PlcAddresses.MD_ActualWeight, 100f);   // kgf
+        S7Codec.SetReal(m, PlcAddresses.MD_LastCrushValue, 300f);
+        S7Codec.SetReal(m, PlcAddresses.MD_SetTimeAfterPeak, 500f); // ms: not a force
+        var factor = PelletTester.Core.Reports.StrengthUnits.ToDaN(1.0, "kgf");
+        Assert.Equal(0.980665, factor, 6);
+
+        var s = MachineStatus.DecodeMerkers(m, DateTime.Now).ScaleForces(factor);
+        Assert.Equal(98.0665, s.ForceDaN, 3);
+        Assert.Equal(294.20, s.LastCrushValue, 2);
+        Assert.Equal(500f, s.SetNabla);
+    }
+}

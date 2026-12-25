@@ -160,7 +160,9 @@ internal sealed class MainForm : Form
                 return;
             }
             _services.Audit.Write("Inputs and Outputs opened");
-            using var f = new IoDiagnosticsForm(() => _services.Poller.LastStatus);
+            // Outputs can be switched by hand (site merker program only, never during a test).
+            Func<int, bool, Task>? writeOutput = _settings.PlcInterface == PlcInterface.MerkerTags ? WriteOutputAsync : null;
+            using var f = new IoDiagnosticsForm(() => _services.Poller.LastStatus, writeOutput, () => !_services.Controller.IsBusy);
             f.ShowDialog(this);
         }));
         mDiag.DropDownItems.Add(new ToolStripMenuItem("&Calibration and Maintenance...", null, (_, _) => ShowMaintenance()));
@@ -559,6 +561,17 @@ internal sealed class MainForm : Form
     }
 
     private bool _pulseRunning;
+
+    /// <summary>Inputs and Outputs window: writes one output merker (%M3.1 .. %M4.0) after the operator confirmed it.</summary>
+    private async Task WriteOutputAsync(int index, bool value)
+    {
+        int absolute = PlcAddresses.M_OutputsFirstBit + index;
+        var address = new PlcBitAddress(PlcAddresses.MemoryArea, absolute / 8, absolute % 8);
+        using var plc = new S7PlcService(_settings.PlcIp, _settings.PlcRack, _settings.PlcSlot);
+        await plc.ConnectAsync(CancellationToken.None);
+        await plc.WriteBitAsync(address.Db, address.Byte, address.Bit, value, CancellationToken.None);
+        _services.Audit.Write("Output switched by hand", $"{PlcAddresses.OutputNames[index]} {address} = {(value ? "ON" : "OFF")}");
+    }
 
     /// <summary>Clears the Live Test tab (grid, counter, statistics); the report stays in the Report tab.</summary>
     private void ResetLiveData()
@@ -1042,12 +1055,20 @@ internal sealed class MainForm : Form
     private async void ShowSettings()
     {
         if (!Require(Core.Security.Permission.EditSettings)) return;
+        if (!DiagnosticsPasswordForm.Ask(this, _settings.Configuration.DiagnosticsPasswordHash, "Settings"))
+        {
+            _services.Audit.Write("Settings: wrong password");
+            return;
+        }
         using var form = new SettingsForm(_settings);
         if (form.ShowDialog(this) != DialogResult.OK) return;
 
         var old = _settings;
         var updated = form.Settings;
         bool restart = old.PlcInterface != updated.PlcInterface
+                       || old.PlcForceUnit != updated.PlcForceUnit
+                       || old.PelletTargetAddress != updated.PelletTargetAddress
+                       || old.PelletTargetEnabled != updated.PelletTargetEnabled
                        || old.PlcAliveBit != updated.PlcAliveBit
                        || old.PlcIp != updated.PlcIp
                        || old.PlcRack != updated.PlcRack

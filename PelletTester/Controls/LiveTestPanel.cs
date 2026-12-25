@@ -86,10 +86,7 @@ internal sealed class LiveTestPanel : UserControl
             TextAlign = ContentAlignment.MiddleRight,
         };
         left.Controls.Add(_counter);
-        _tested = new Label { AutoSize = true, MaximumSize = new Size(ColumnWidth, 0), MinimumSize = new Size(ColumnWidth, 24), Font = UiTheme.UiFont(11f, FontStyle.Bold) };
-        left.Controls.Add(_tested);
-        _progress = new ProgressBar { Width = ColumnWidth, Height = 18, Minimum = 0, Maximum = 100, Margin = new Padding(3, 2, 3, 6) };
-        left.Controls.Add(_progress);
+
         _testState = new Label { AutoSize = true, MaximumSize = new Size(ColumnWidth, 0), MinimumSize = new Size(ColumnWidth, 26), Font = UiTheme.UiFont(10.5f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleRight, Text = "Idle" };
         left.Controls.Add(_testState);
 
@@ -109,6 +106,12 @@ internal sealed class LiveTestPanel : UserControl
             UseVisualStyleBackColor = false,
         };
         left.Controls.Add(AcknowledgeButton);
+
+        // Pellets tested tracker (valid pellets of this test) below the alarm button.
+        _tested = new Label { AutoSize = true, MaximumSize = new Size(ColumnWidth, 0), MinimumSize = new Size(ColumnWidth, 24), Font = UiTheme.UiFont(11f, FontStyle.Bold), Margin = new Padding(3, 10, 3, 0) };
+        left.Controls.Add(_tested);
+        _progress = new ProgressBar { Width = ColumnWidth, Height = 18, Minimum = 0, Maximum = 100, Margin = new Padding(3, 2, 3, 6) };
+        left.Controls.Add(_progress);
 
         left.Controls.Add(Caption("RUNNING STATISTICS"));
         _stats = new Label { AutoSize = true, MaximumSize = new Size(ColumnWidth, 0), MinimumSize = new Size(ColumnWidth, 100), Font = new Font("Consolas", 11f), Text = "" };
@@ -182,8 +185,6 @@ internal sealed class LiveTestPanel : UserControl
 
     private readonly Label _tested;
     private readonly ProgressBar _progress;
-    private int _plcCount = -1;
-    private int _ignored;
 
     /// <summary>Acknowledges the active alarms and pulses the PLC Reset (wired by the main form).</summary>
     public Button AcknowledgeButton { get; private set; } = null!;
@@ -214,7 +215,6 @@ internal sealed class LiveTestPanel : UserControl
             _header.Text = "No test. Press \"New Test\" to enter the test data.";
             _counter.Text = "0 / 0";
             _stats.Text = "";
-            _ignored = 0;
             UpdateTestedLine();
             return;
         }
@@ -224,19 +224,14 @@ internal sealed class LiveTestPanel : UserControl
             $"{h.Identification}   |   Sample: {h.SampleId}   |   Supplier: {h.Client}   |   Operator: {h.Operator}{Environment.NewLine}" +
             $"Pellets: {h.NumberOfPellets}   |   Type: {h.PelletType}   |   Date of sample: {h.DateOfSample.ToString("g", CultureInfo.CurrentCulture)}" +
             (record.StartTime is { } st ? $"   |   Started: {st.ToString("g", CultureInfo.CurrentCulture)}" : "");
-        _ignored = record.IgnoredPellets;
         AddRows(record.Results);
         UpdateCounters();
     }
 
-    /// <summary>A pellet outside the valid breaking-point range was not stored.</summary>
-    public void PelletIgnored(PelletResult pellet)
-    {
-        _ignored++;
-        UpdateTestedLine();
-    }
+    /// <summary>A pellet outside the valid breaking-point range was not stored (it is not counted).</summary>
+    public void PelletIgnored(PelletResult pellet) => UpdateTestedLine();
 
-    /// <summary>"Pellets tested: 7 of 10" line and progress bar (valid pellets; ignored and PLC count in brackets).</summary>
+    /// <summary>"Pellets tested: 7 of 10" line and progress bar (valid pellets only).</summary>
     private void UpdateTestedLine()
     {
         if (_record is null)
@@ -247,10 +242,7 @@ internal sealed class LiveTestPanel : UserControl
         }
         int done = _record.Results.Count;
         int target = Math.Max(1, _record.Header.NumberOfPellets);
-        var extra = new List<string>();
-        if (_ignored > 0) extra.Add($"{_ignored} ignored");
-        if (_plcCount >= 0) extra.Add($"PLC count {_plcCount}");
-        _tested.Text = $"Pellets tested: {done} of {_record.Header.NumberOfPellets}" + (extra.Count > 0 ? $"  ({string.Join(", ", extra)})" : "");
+        _tested.Text = $"Pellets tested: {done} of {_record.Header.NumberOfPellets}";
         _progress.Value = Math.Clamp(done * 100 / target, 0, 100);
     }
 
@@ -322,7 +314,6 @@ internal sealed class LiveTestPanel : UserControl
             : $"Position {status.PositionMm.ToString("0.00", c)} mm   Pressure {status.PressureBar.ToString("0.0", c)} bar";
         _lampPump.On = status.PumpOn;
         _lampAlarm.On = status.AlarmActive; // red only for a real fault bit from the PLC
-        if (status.FromMerkers) _plcCount = status.PelletCounter;
         UpdateTestedLine();
 
         double t = _clock.Elapsed.TotalSeconds;

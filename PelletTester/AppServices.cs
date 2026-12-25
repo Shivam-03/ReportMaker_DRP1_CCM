@@ -89,6 +89,7 @@ internal sealed class AppServices : IAsyncDisposable
             PollInterval = TimeSpan.FromMilliseconds(Math.Clamp(settings.PollIntervalMs, 50, 2000)),
             Interface = settings.PlcInterface,
             AliveBit = PlcBitAddress.TryParse(settings.PlcAliveBit, out var alive) ? alive : null,
+            ForceScale = settings.PlcForceToDaN, // site program sends kgf
         };
 
         // alarms.json: editable copy in %ProgramData%\PelletTester, created from the one next to the exe.
@@ -101,6 +102,8 @@ internal sealed class AppServices : IAsyncDisposable
         var controller = new TestController(poller, store, alarms)
         {
             CompanyName = settings.CompanyName,
+            PelletTargetAddress = settings.PlcInterface == PlcInterface.MerkerTags && settings.PelletTargetEnabled
+                && PlcWordAddress.TryParse(settings.PelletTargetAddress, out var target) ? target : null,
         };
 
         Log.Information("Services created: PLC {Plc}", plc.Description);

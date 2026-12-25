@@ -20,6 +20,7 @@ internal sealed class SettingsForm : DialogBase
     private readonly CheckBox _pulseEnabled, _targetEnabled;
     private readonly ComboBox _interface;
     private readonly TextBox _alive;
+    private readonly ComboBox _forceUnit;
     private readonly TextBox _stopAddress, _resetAddress;
     private readonly TextBox _targetAddress;
     private readonly TextBox _pulseAddress;
@@ -37,6 +38,9 @@ internal sealed class SettingsForm : DialogBase
         _interface = AddRow("PLC program", new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList });
         _interface.Items.AddRange(new object[] { "Site merker tags (%M, PLCTags.xlsx)", "PelletForce DB10 / DB11 blocks" });
         _interface.SelectedIndex = _settings.PlcInterface == Core.Plc.PlcInterface.MerkerTags ? 0 : 1;
+        _forceUnit = AddRow("Force unit sent by the PLC", new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList });
+        _forceUnit.Items.AddRange(new object[] { "kgf (converted x 0.980665 to daN)", "daN (no conversion)" });
+        _forceUnit.SelectedIndex = Core.Reports.StrengthUnits.Normalize(_settings.PlcForceUnit) == Core.Reports.StrengthUnits.DaN ? 1 : 0;
         _alive = AddRow("PLC running bit (always ON)", new TextBox { Text = _settings.PlcAliveBit, PlaceholderText = "%M1.2 (empty = no check)" });
 
         AddSection("New Test -> PLC (tags Pellet_Target_N and Start_Test)");
@@ -137,6 +141,7 @@ internal sealed class SettingsForm : DialogBase
         _settings.PlcAliveBit = alive?.ToString() ?? "";
         _settings.StopPulseAddress = stop!.ToString();
         _settings.ResetPulseAddress = reset!.ToString();
+        _settings.PlcForceUnit = _forceUnit.SelectedIndex == 1 ? Core.Reports.StrengthUnits.DaN : Core.Reports.StrengthUnits.Kgf;
         _settings.PlcInterface = _interface.SelectedIndex == 0 ? Core.Plc.PlcInterface.MerkerTags : Core.Plc.PlcInterface.DataBlocks;
         _settings.CompanyName = string.IsNullOrWhiteSpace(_company.Text) ? Core.Reports.ReportOptions.DefaultCompanyLine : _company.Text.Trim();
         _settings.AutoPrint = _autoPrint.Checked;

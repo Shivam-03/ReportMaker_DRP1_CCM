@@ -116,28 +116,45 @@ public sealed class MerkerTestFlowTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task PelletsOutside50To700_AreIgnored_AndBatchCompleteFinishesTheTest()
+    public async Task ExcludedPellets_AreNotCounted_PlcGetsReplacementPellets_UntilNValid()
     {
+        _controller.PelletTargetAddress = PlcWordAddress.Parse(PlcAddresses.PelletTargetWord);
         var finished = new TaskCompletionSource<TestFinishedInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
         _controller.TestFinished += (_, i) => finished.TrySetResult(i);
-        int ignored = 0;
-        _controller.PelletIgnored += (_, _) => Interlocked.Increment(ref ignored);
-        _controller.NewTest(Header(4), new TestParameters());
+        _controller.NewTest(Header(3), new TestParameters());
         await _controller.BeginMerkerTestAsync(_poller.LastStatus);
 
-        await CrushPellet(1, 30, 11, 0.4f);    // below 50 -> ignored
-        await WaitUntil(() => Volatile.Read(ref ignored) == 1);
+        async Task<short> Target() => S7Codec.GetInt(await _sim.ReadBytesAsync(PlcAddresses.MemoryArea, PlcAddresses.MW_PelletTarget, 2, default), 0);
+
+        await CrushPellet(1, 30, 11, 0.4f);    // below 50 -> excluded, PLC must crush one more
+        await WaitUntil(() => Target().Result == 4);
         await CrushPellet(2, 320, 11, 0.4f);
-        await CrushPellet(3, 750, 11, 0.4f);   // above 700 -> ignored
-        await WaitUntil(() => Volatile.Read(ref ignored) == 2);
+        await CrushPellet(3, 750, 11, 0.4f);   // above 700 -> excluded
+        await WaitUntil(() => Target().Result == 5);
         await CrushPellet(4, 700, 11, 0.4f);   // exactly 700 is valid
-        await Bit(PlcAddresses.M_BatchComplete, true); // the PLC crushed its 4 pellets
+        Assert.Equal(TestState.Running, _controller.State); // only 2 valid so far
+        await CrushPellet(5, 410, 11, 0.4f);   // third valid pellet -> done
 
         var info = await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(TestStatus.Completed, info.Record.Status);
-        Assert.Equal([320.0, 700.0], info.Record.Results.Select(p => p.Strength));
-        Assert.Equal([1, 2], info.Record.Results.Select(p => p.Number));
+        Assert.Equal([320.0, 700.0, 410.0], info.Record.Results.Select(p => p.Strength));
+        Assert.Equal([1, 2, 3], info.Record.Results.Select(p => p.Number));
         Assert.Equal(2, info.Record.IgnoredPellets);
+    }
+
+    [Fact]
+    public async Task PlcStopsWithoutReplacements_IsAbortedWithExplanation()
+    {
+        var finished = new TaskCompletionSource<TestFinishedInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _controller.TestFinished += (_, i) => finished.TrySetResult(i);
+        _controller.NewTest(Header(2), new TestParameters());
+        await _controller.BeginMerkerTestAsync(_poller.LastStatus);
+        await CrushPellet(1, 30, 11, 0.4f);
+        await CrushPellet(2, 300, 11, 0.4f);
+        await Bit(PlcAddresses.M_BatchComplete, true);
+        var info = await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(TestStatus.Aborted, info.Record.Status);
+        Assert.Contains("1 of 2 valid, 1 excluded", info.Record.AbortReason);
     }
 
     [Fact]

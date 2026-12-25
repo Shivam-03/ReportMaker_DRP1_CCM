@@ -22,6 +22,12 @@ public sealed class AppSettings
     /// <summary>Merker mode: bit that is always TRUE while the PLC runs (empty = not checked).</summary>
     public string PlcAliveBit { get; set; } = Plc.PlcAddresses.PlcAliveBit;
 
+    /// <summary>Unit of the force values the PLC sends (site program: kgf). Converted to daN in the PC.</summary>
+    public string PlcForceUnit { get; set; } = Reports.StrengthUnits.Kgf;
+
+    /// <summary>Factor from the PLC force unit to daN (kgf: 0.980665).</summary>
+    public double PlcForceToDaN => Reports.StrengthUnits.ToDaN(1.0, PlcForceUnit);
+
     // ---- Folders / output
     /// <summary>Empty = default (D:\CCM_Data, or C:\CCM_Data if D: is missing).</summary>
     public string DataFolder { get; set; } = "";

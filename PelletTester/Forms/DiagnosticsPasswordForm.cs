@@ -8,10 +8,10 @@ internal sealed class DiagnosticsPasswordForm : DialogBase
     private readonly TextBox _password;
     private readonly string _hash;
 
-    private DiagnosticsPasswordForm(string hash) : base("Diagnostics", 460)
+    private DiagnosticsPasswordForm(string hash, string title) : base(title, 460)
     {
         _hash = hash;
-        AddSection("Password to access Diagnostics");
+        AddSection("Password");
         _password = AddRow("Password", new TextBox { UseSystemPasswordChar = true });
         AcceptButton = OkButton;
         Shown += (_, _) => _password.Focus();
@@ -26,9 +26,9 @@ internal sealed class DiagnosticsPasswordForm : DialogBase
         return false;
     }
 
-    public static bool Ask(IWin32Window owner, string hash)
+    public static bool Ask(IWin32Window owner, string hash, string title = "Diagnostics")
     {
-        using var f = new DiagnosticsPasswordForm(hash);
+        using var f = new DiagnosticsPasswordForm(hash, title);
         return f.ShowDialog(owner) == DialogResult.OK;
     }
 }

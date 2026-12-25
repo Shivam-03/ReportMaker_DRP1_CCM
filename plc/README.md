@@ -54,6 +54,18 @@ Then run **Help → Test PLC connection** in PelletForce.
   (priority Must / Should / Nice) plus the PLC rules sheet.
 - `PelletTester_NEW_PLC_Tags_import.xlsx` – only the NEW tags in the TIA Portal tag-table format (PLC tags > Import).
 
+## Rules added in PelletForce 1.8
+
+- **Force unit**: the PC treats Actual_weight, Peak_Weight, Last_Crush_Value, Net_weight, Min_Load_Threshold,
+  Max_Load_Limit and Set_Drop_After_Peak as **kgf** and converts them to daN (x 0.980665). If the PLC sends daN,
+  set Tools > Settings > "Force unit sent by the PLC" = daN.
+- **Excluded pellets** (breaking point below 50 or above 700 daN): not stored and not counted. For each one the PC
+  writes `Pellet_Target_N` (%MW122) = Number of Pellets + excluded pellets. The PLC must **read Pellet_Target_N again
+  during the test** (not only at Start_Test) and keep crushing until Pellet_count reaches it.
+- **Outputs by hand**: Diagnostics > Inputs and Outputs can write the output merkers %M3.1 .. %M4.0 (after a
+  confirmation, never during a test). The PLC program must allow it (e.g. in a manual / setup mode), otherwise it
+  overwrites them in the next scan.
+
 ## Current PLC tag table on site (M memory)
 
 PelletForce's default **PLC program = Site merker tags** (Tools > Settings): it reads %MB0..%MB135 every 200 ms and shows

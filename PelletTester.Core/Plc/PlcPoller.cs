@@ -34,6 +34,9 @@ public sealed class PlcPoller : IAsyncDisposable
     /// <summary>Merker mode: bit that must read TRUE while the PLC program runs (%M1.2). Null = not checked.</summary>
     public PlcBitAddress? AliveBit { get; set; }
 
+    /// <summary>Merker mode: factor applied to the PLC force values (0.980665 = PLC sends kgf, 1 = PLC sends daN).</summary>
+    public double ForceScale { get; set; } = 1.0;
+
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromMilliseconds(200);
     public TimeSpan HeartbeatInterval { get; set; } = TimeSpan.FromSeconds(1);
     public TimeSpan HeartbeatTimeout { get; set; } = TimeSpan.FromSeconds(5);
@@ -132,7 +135,7 @@ public sealed class PlcPoller : IAsyncDisposable
                 {
                     // No heartbeat tag in the site program: a successful read means online,
                     // a pulled cable makes the read fail / time out.
-                    status = await _plc.ReadMerkerStatusAsync(ct).ConfigureAwait(false);
+                    status = (await _plc.ReadMerkerStatusAsync(ct).ConfigureAwait(false)).ScaleForces(ForceScale);
                     if (AliveBit is { } alive)
                     {
                         var b = await _plc.ReadBytesAsync(alive.Db, alive.Byte, 1, ct).ConfigureAwait(false);

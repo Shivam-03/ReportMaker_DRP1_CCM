@@ -73,6 +73,12 @@ public sealed class TestController : IDisposable
     /// <summary>Save the .ccm automatically at the end of the test (Configuration > General > Automatic Saving).</summary>
     public bool AutoSaveTest { get; set; } = true;
 
+    /// <summary>
+    /// Merker mode: Pellet_Target_N (%MW122). Each excluded pellet raises it by one, so the PLC crushes another pellet
+    /// and the test still ends with Number of Pellets valid results. Null = not written.
+    /// </summary>
+    public PlcWordAddress? PelletTargetAddress { get; set; }
+
     /// <summary>Machine serial number copied into every test.</summary>
     public string? MachineSerialNumber { get; set; }
 
@@ -308,7 +314,7 @@ public sealed class TestController : IDisposable
         {
             if (_poller.Interface == PlcInterface.MerkerTags)
             {
-                if (State == TestState.Running) CollectMerker(status);
+                if (State == TestState.Running) await CollectMerkerAsync(status, ct).ConfigureAwait(false);
                 return;
             }
 
@@ -356,7 +362,7 @@ public sealed class TestController : IDisposable
     }
 
     /// <summary>Merker mode: stores one pellet per increase of Pellet_count; finishes the test when it is done.</summary>
-    private void CollectMerker(MachineStatus status)
+    private async Task CollectMerkerAsync(MachineStatus status, CancellationToken ct)
     {
         var record = Current!;
         int target = record.Header.NumberOfPellets;
@@ -374,7 +380,24 @@ public sealed class TestController : IDisposable
                     _lastCount, count, count - _lastCount - 1);
             _lastCount = count;
             if (record.Results.Count < target)
+            {
+                int ignoredBefore = record.IgnoredPellets;
                 Store(record, new PelletResult(record.Results.Count + 1, status.LastCrushValue, status.PelletDiameter, status.PelletDeformation));
+                if (record.IgnoredPellets > ignoredBefore && PelletTargetAddress is { } targetAddress)
+                {
+                    // Excluded pellet: ask the PLC for one more, so Number of Pellets valid pellets are crushed.
+                    short newTarget = (short)Math.Min(short.MaxValue, target + record.IgnoredPellets);
+                    try
+                    {
+                        await Plc.WriteBytesAsync(targetAddress.Db, targetAddress.Byte, S7Codec.Int(newTarget), ct).ConfigureAwait(false);
+                        Logger.Information("Pellet excluded - {Address} raised to {Target}", targetAddress, newTarget);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        Logger.Warning(ex, "Could not raise {Address} to {Target}", targetAddress, newTarget);
+                    }
+                }
+            }
         }
         record.PlcValues = PlcTestValues.From(status) ?? record.PlcValues;
 
@@ -383,15 +406,17 @@ public sealed class TestController : IDisposable
         _lastBatchComplete = status.Complete;
         _lastAborted = status.Aborted;
 
-        // Ignored pellets were crushed too: the PLC stops after Number of Pellets crushes.
+        // The test needs Number of Pellets VALID pellets; excluded pellets are replaced by extra ones (see above).
         int crushed = record.Results.Count + record.IgnoredPellets;
         if (record.Results.Count >= target)
             Finish(TestStatus.Completed, "");
         else if (abortedRising)
             Finish(TestStatus.Aborted, "Aborted by PLC (Test_Aborted)");
         else if (completeRising)
-            Finish(crushed >= target ? TestStatus.Completed : TestStatus.Aborted,
-                $"PLC reported Batch_Complete after {crushed} of {target} pellets");
+            Finish(TestStatus.Aborted, record.IgnoredPellets > 0
+                ? $"PLC stopped after {crushed} pellets: {record.Results.Count} of {target} valid, {record.IgnoredPellets} excluded " +
+                  "(the PLC must read Pellet_Target_N again during the test to crush replacement pellets)"
+                : $"PLC reported Batch_Complete after {crushed} of {target} pellets");
     }
 
     /// <summary>Reads the new DB11 elements up to Act_PelletCounter in one block read.</summary>

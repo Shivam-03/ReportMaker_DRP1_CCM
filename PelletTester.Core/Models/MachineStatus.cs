@@ -78,6 +78,26 @@ public sealed record MachineStatus
         Ready ? "Ready" : "Not ready";
 
     /// <summary>
+    /// Copy with all PLC force values multiplied by <paramref name="factor"/>, e.g. 0.980665 when the PLC sends kgf
+    /// (Actual_weight, Peak_Weight, Last_Crush_Value, Net_weight and the load / drop set points).
+    /// </summary>
+    public MachineStatus ScaleForces(double factor)
+    {
+        if (factor == 1.0) return this;
+        float F(float v) => (float)(v * factor);
+        return this with
+        {
+            ForceDaN = F(ForceDaN),
+            PeakWeight = F(PeakWeight),
+            LastCrushValue = F(LastCrushValue),
+            NetWeight = F(NetWeight),
+            SetMinForce = F(SetMinForce),
+            SetMaxForce = F(SetMaxForce),
+            SetDelta = F(SetDelta),
+        };
+    }
+
+    /// <summary>
     /// Decodes %MB0..%MB135 of the site PLC program (tag table PLCTags.xlsx).
     /// TODO [TO CONFIRM] with the PLC programmer: unit of Actual_weight (shown as force), meaning of Phase.
     /// </summary>
