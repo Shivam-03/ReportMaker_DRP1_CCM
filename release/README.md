@@ -1,6 +1,6 @@
 # PelletForce – ready-to-run Windows program
 
-`PelletForce.exe` – version 1.8.0, Windows 10/11 64-bit, no installation needed.
+`PelletForce.exe` – version 1.9.0, Windows 10/11 64-bit, no installation needed.
 (Earlier versions were called PelletTester.exe.)
 
 Download: click `PelletForce.exe` above, then **Download raw file** (⬇ icon at the top right of the file view).
