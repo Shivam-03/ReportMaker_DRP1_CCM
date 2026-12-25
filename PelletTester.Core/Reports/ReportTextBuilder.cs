@@ -115,19 +115,18 @@ public static class ReportTextBuilder
         Field(sb, "Crushing Strength (mean)", any ? stats.AverageStrength.ToString("0.0", c) + " " + unit : "-");
         Field(sb, "Standard Deviation", stats.UsedCount > 1 ? stats.StandardDeviation.ToString("0.0", c) + " " + unit : "-");
         Field(sb, "Test Speed", (p.Speed * 60).ToString("0.0", c) + " mm/min");
-        // Test parameters: the PLC's value when it sends one, otherwise calculated from this test's pellets.
+        // Minimum / Maximum Value: lowest and highest breaking point of the VALID pellets of this test only
+        // (excluded pellets below 50 / above 700 are not stored, PLC thresholds are not used here).
+        // Delta / Nabla: the PLC's value when it sends one, otherwise calculated from the valid pellets.
         var plc = record.PlcValues;
         string Force(double daN) => Statistics.RoundStrength(StrengthUnits.FromDaN(daN, unit)).ToString(c) + " " + unit;
         string FromData(double v) => any ? Statistics.RoundStrength(v).ToString(c) + " " + unit : "-";
-        Field(sb, "Minimum Value", plc?.MinimumValue is { } pMin ? Force(pMin) + "  (PLC)" : FromData(stats.MinimumStrength));
-        Field(sb, "Maximum Value", plc?.MaximumValue is { } pMax ? Force(pMax) + "  (PLC)" : FromData(stats.MaximumStrength));
+        Field(sb, "Minimum Value", FromData(stats.MinimumStrength));
+        Field(sb, "Maximum Value", FromData(stats.MaximumStrength));
         Field(sb, "Delta", plc?.Delta is { } pDelta ? Force(pDelta) + "  (PLC)"
             : any ? FromData(stats.MaximumStrength - stats.MinimumStrength) + "  (maximum - minimum)" : "-");
         Field(sb, "Nabla", plc?.NablaMs is { } pNabla ? pNabla.ToString("0", c) + " ms  (PLC)"
             : any ? FromData(stats.AverageStrength) + "  (average)" : "-");
-        if (plc?.MinimumValue is not null || plc?.MaximumValue is not null)
-            Field(sb, "Lowest / Highest Strength", any
-                ? $"{FromData(stats.MinimumStrength)} / {FromData(stats.MaximumStrength)}" : "-");
         sb.AppendLine();
 
         var strengths = Statistics.UsedPellets(results, p).Select(r => r.Strength).ToList();

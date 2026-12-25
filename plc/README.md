@@ -62,9 +62,10 @@ Then run **Help → Test PLC connection** in PelletForce.
 - **Excluded pellets** (breaking point below 50 or above 700 daN): not stored and not counted. For each one the PC
   writes `Pellet_Target_N` (%MW122) = Number of Pellets + excluded pellets. The PLC must **read Pellet_Target_N again
   during the test** (not only at Start_Test) and keep crushing until Pellet_count reaches it.
-- **Outputs by hand**: Diagnostics > Inputs and Outputs can write the output merkers %M3.1 .. %M4.0 (after a
-  confirmation, never during a test). The PLC program must allow it (e.g. in a manual / setup mode), otherwise it
-  overwrites them in the next scan.
+- **Outputs by hand**: Diagnostics > Inputs and Outputs holds a ticked output merker (%M3.1 .. %M4.0) ON
+  continuously: the PC re-writes TRUE about 4 times per second until it is unticked (then FALSE once). Closing the
+  window or starting a test switches held outputs OFF. If the PLC program writes these merkers in every scan, the
+  output flickers between the PC's writes: give the PLC a manual / setup mode in which it leaves them alone.
 
 ## Current PLC tag table on site (M memory)
 

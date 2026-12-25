@@ -140,6 +140,11 @@ public sealed class MerkerTestFlowTests : IAsyncLifetime
         Assert.Equal([320.0, 700.0, 410.0], info.Record.Results.Select(p => p.Strength));
         Assert.Equal([1, 2, 3], info.Record.Results.Select(p => p.Number));
         Assert.Equal(2, info.Record.IgnoredPellets);
+
+        // Report: minimum / maximum only from the 3 valid pellets (not the excluded 30 and 750)
+        var report = Core.Reports.ReportTextBuilder.Build(info.Record);
+        Assert.Contains("Minimum Value             : 320 daN", report);
+        Assert.Contains("Maximum Value             : 700 daN", report);
     }
 
     [Fact]

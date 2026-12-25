@@ -152,17 +152,21 @@ internal sealed class MainForm : Form
 
         // "Diagnostics" menu as in the old software.
         var mDiag = new ToolStripMenuItem("&Diagnostics");
-        mDiag.DropDownItems.Add(new ToolStripMenuItem("&Inputs and Outputs...", null, (_, _) =>
+        mDiag.DropDownItems.Add(new ToolStripMenuItem("&Inputs and Outputs...", null, async (_, _) =>
         {
             if (!DiagnosticsPasswordForm.Ask(this, "Inputs and Outputs"))
             {
-                _services.Audit.Write("Inputs and Outputs: wrong diagnostics password");
+                _services.Audit.Write("Inputs and Outputs: wrong password");
                 return;
             }
             _services.Audit.Write("Inputs and Outputs opened");
-            // Outputs can be switched by hand (site merker program only, never during a test).
-            Func<int, bool, Task>? writeOutput = _settings.PlcInterface == PlcInterface.MerkerTags ? WriteOutputAsync : null;
-            using var f = new IoDiagnosticsForm(() => _services.Poller.LastStatus, writeOutput, () => !_services.Controller.IsBusy);
+            // Outputs can be switched by hand (site merker program only, never during a test); held ON until unticked.
+            await using var manual = _settings.PlcInterface == PlcInterface.MerkerTags
+                ? new ManualOutputs(() => new S7PlcService(_settings.PlcIp, _settings.PlcRack, _settings.PlcSlot))
+                : null;
+            using var f = new IoDiagnosticsForm(() => _services.Poller.LastStatus, manual, () => !_services.Controller.IsBusy,
+                (index, on) => _services.Audit.Write("Output switched by hand",
+                    $"{PlcAddresses.OutputNames[index]} {ManualOutputs.AddressOf(index)} = {(on ? "ON (held)" : "OFF")}"));
             f.ShowDialog(this);
         }));
         mDiag.DropDownItems.Add(new ToolStripMenuItem("&Calibration and Maintenance...", null, (_, _) => ShowMaintenance()));
@@ -561,17 +565,6 @@ internal sealed class MainForm : Form
     }
 
     private bool _pulseRunning;
-
-    /// <summary>Inputs and Outputs window: writes one output merker (%M3.1 .. %M4.0) after the operator confirmed it.</summary>
-    private async Task WriteOutputAsync(int index, bool value)
-    {
-        int absolute = PlcAddresses.M_OutputsFirstBit + index;
-        var address = new PlcBitAddress(PlcAddresses.MemoryArea, absolute / 8, absolute % 8);
-        using var plc = new S7PlcService(_settings.PlcIp, _settings.PlcRack, _settings.PlcSlot);
-        await plc.ConnectAsync(CancellationToken.None);
-        await plc.WriteBitAsync(address.Db, address.Byte, address.Bit, value, CancellationToken.None);
-        _services.Audit.Write("Output switched by hand", $"{PlcAddresses.OutputNames[index]} {address} = {(value ? "ON" : "OFF")}");
-    }
 
     /// <summary>Clears the Live Test tab (grid, counter, statistics); the report stays in the Report tab.</summary>
     private void ResetLiveData()

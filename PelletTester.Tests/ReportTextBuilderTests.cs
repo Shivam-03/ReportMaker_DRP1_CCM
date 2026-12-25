@@ -97,11 +97,12 @@ public class ReportTextBuilderTests
         record.PlcValues = new PlcTestValues { MinimumValue = 98, MaximumValue = 588, Delta = 78, NablaMs = 500 };
         record.IgnoredPellets = 3;
         var lines = BuildLines(record);
-        Assert.Contains("Minimum Value             : 98 daN  (PLC)", lines);
-        Assert.Contains("Maximum Value             : 588 daN  (PLC)", lines);
+        // Minimum / Maximum always from the valid pellets, never the PLC thresholds
+        Assert.Contains("Minimum Value             : 20 daN", lines);
+        Assert.Contains("Maximum Value             : 1000 daN", lines);
         Assert.Contains("Delta                     : 78 daN  (PLC)", lines);
         Assert.Contains("Nabla                     : 500 ms  (PLC)", lines);
-        Assert.Contains("Lowest / Highest Strength : 20 daN / 1000 daN", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("Lowest / Highest"));
         Assert.Contains("Pellets excluded          : 3 (breaking point below 50 or above 700 daN, not counted)", lines);
     }
 
