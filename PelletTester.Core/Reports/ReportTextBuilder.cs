@@ -107,8 +107,8 @@ public static class ReportTextBuilder
         sb.AppendLine("TEST STATISTICS:");
         Field(sb, "Number of tested pellets", stats.TestedCount.ToString(c));
         if (record.IgnoredPellets > 0)
-            Field(sb, "Pellets ignored", string.Format(c, "{0} (breaking point below {1:0} or above {2:0} daN)",
-                record.IgnoredPellets, p.AcceptMinStrength, p.AcceptMaxStrength));
+            Field(sb, "Pellets excluded", string.Format(c, "{0} (breaking point below {1:0} or above {2:0} {3}, not counted)",
+                record.IgnoredPellets, p.AcceptMinStrength, p.AcceptMaxStrength, p.AcceptRangeUnit));
         if (stats.OutOfRangeExcluded)
             Field(sb, "Pellets used in statistics", stats.UsedCount.ToString(c));
         Field(sb, "Size Range", string.Format(c, "{0:0.00} mm to {1:0.00} mm", p.SizeRangeMin, p.SizeRangeMax));

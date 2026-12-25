@@ -88,8 +88,8 @@ public sealed class MachineConfiguration
     public string MachineSerialNumber { get; set; } = "";
 
     /// <summary>
-    /// Old "Password to access Diagnostics": asked before Diagnostics > Inputs and Outputs.
-    /// SHA-256 hex hash; default password "ccm1234". Change it in Configuration > General.
+    /// Not used since version 1.9 (Settings and Inputs and Outputs now use the one program password, see AppSession).
+    /// Kept so settings files of older versions still load.
     /// </summary>
     public string DiagnosticsPasswordHash { get; set; } = Storage.AppSettings.HashPassword(Storage.AppSettings.DefaultPassword);
 

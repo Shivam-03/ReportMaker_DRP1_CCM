@@ -195,3 +195,84 @@ public sealed class MerkerTestFlowTests : IAsyncLifetime
         }
     }
 }
+
+/// <summary>Range check on the PLC value (kgf) and stop when the valid pellets are complete.</summary>
+public sealed class MerkerKgfRangeTests : IAsyncLifetime
+{
+    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("pt-kgf-");
+    private readonly SimulatedPlcService _sim = new(autoRun: false);
+    private PlcPoller _poller = null!;
+    private TestController _controller = null!;
+
+    public async Task InitializeAsync()
+    {
+        var folders = new DataFolders(_dir.FullName);
+        folders.EnsureCreated();
+        _poller = new PlcPoller(_sim)
+        {
+            Interface = PlcInterface.MerkerTags,
+            PollInterval = TimeSpan.FromMilliseconds(20),
+            ReconnectInterval = TimeSpan.FromMilliseconds(50),
+            ForceScale = Core.Reports.StrengthUnits.ToDaN(1, "kgf"),   // site PLC sends kgf
+        };
+        _controller = new TestController(_poller, new TestFileStore(folders))
+        {
+            PlcForceUnit = "kgf",
+            StopPulseAddress = PlcBitAddress.Parse(PlcAddresses.StopTestPulse),
+        };
+        _poller.Start();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (!(_poller.IsOnline && _poller.LastStatus is not null) && sw.ElapsedMilliseconds < 10000) await Task.Delay(10);
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _poller.DisposeAsync();
+        _controller.Dispose();
+        _sim.Dispose();
+        _dir.Delete(true);
+    }
+
+    private async Task Write(int offset, byte[] b) => await _sim.WriteBytesAsync(PlcAddresses.MemoryArea, offset, b, default);
+
+    private async Task Crush(short n, float plcValueKgf)
+    {
+        await Write(PlcAddresses.MD_LastCrushValue, S7Codec.Real(plcValueKgf));
+        await Write(PlcAddresses.MW_PelletCount, S7Codec.Int(n));
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (_controller.Current!.Results.Count + _controller.Current.IgnoredPellets < n && _controller.State == TestState.Running
+               && sw.ElapsedMilliseconds < 10000)
+            await Task.Delay(10);
+    }
+
+    [Fact]
+    public async Task Pellet710Kgf_IsExcluded_EvenThoughItIs696DaN()
+    {
+        _controller.NewTest(new TestHeader { Identification = "K", Operator = "O", NumberOfPellets = 5 }, new TestParameters());
+        await _controller.BeginMerkerTestAsync(_poller.LastStatus);
+        await Crush(1, 710f);   // 696 daN after conversion, but 710 as sent by the PLC -> excluded
+        await Crush(2, 690f);   // valid, stored as 676.7 daN
+        Assert.Equal(1, _controller.Current!.IgnoredPellets);
+        Assert.Single(_controller.Current.Results);
+        Assert.Equal(676.66, _controller.Current.Results[0].Strength, 1);
+        Assert.Equal("kgf", _controller.Current.Parameters.AcceptRangeUnit);
+    }
+
+    [Fact]
+    public async Task TargetReached_PlcStillExpectingMore_GetsStopTestPulse()
+    {
+        await Write(PlcAddresses.MW_PelletTarget, S7Codec.Int(10));   // PLC still wants 10 crushes
+        await _sim.WriteBitAsync(PlcAddresses.MemoryArea, 6, 0, true, default); // Test_Running %M6.0
+        _controller.NewTest(new TestHeader { Identification = "K", Operator = "O", NumberOfPellets = 2 }, new TestParameters());
+        await _controller.BeginMerkerTestAsync(_poller.LastStatus);
+        await Crush(1, 300f);
+        await Crush(2, 310f);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (_controller.State == TestState.Running && sw.ElapsedMilliseconds < 10000) await Task.Delay(10);
+
+        Assert.Equal(TestState.Completed, _controller.State);
+        var stop = PlcBitAddress.Parse(PlcAddresses.StopTestPulse);
+        Assert.Contains(_sim.MemoryWrites, w => w.Address == stop && w.Value);
+        Assert.False(_sim.MemoryWrites.Last(w => w.Address == stop).Value); // pulse ended
+    }
+}

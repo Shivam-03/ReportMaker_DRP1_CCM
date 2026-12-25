@@ -253,3 +253,24 @@ public class AlarmAcknowledgeTests
         Assert.Equal(0u, s.AlarmBits);
     }
 }
+
+public sealed class DataFolderRenameTests : IDisposable
+{
+    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("pt-ren-");
+    public void Dispose() => _dir.Delete(true);
+
+    [Fact]
+    public void OldCcmDataFolder_IsRenamedToCcsData_WithItsTests()
+    {
+        var old = Path.Combine(_dir.FullName, "CCM_Data", "Tests");
+        Directory.CreateDirectory(old);
+        File.WriteAllText(Path.Combine(old, "a.ccm"), "{}");
+        var newRoot = Path.Combine(_dir.FullName, DataFolders.FolderName);
+
+        Assert.Equal(newRoot, DataFolders.MigrateOldFolder(newRoot));
+        Assert.True(File.Exists(Path.Combine(newRoot, "Tests", "a.ccm")));
+        Assert.False(Directory.Exists(Path.Combine(_dir.FullName, "CCM_Data")));
+        Assert.Null(DataFolders.MigrateOldFolder(newRoot)); // nothing left to move
+        Assert.EndsWith("CCS_Data", DataFolders.DefaultRoot());
+    }
+}

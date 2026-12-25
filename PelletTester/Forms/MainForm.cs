@@ -154,7 +154,7 @@ internal sealed class MainForm : Form
         var mDiag = new ToolStripMenuItem("&Diagnostics");
         mDiag.DropDownItems.Add(new ToolStripMenuItem("&Inputs and Outputs...", null, (_, _) =>
         {
-            if (!DiagnosticsPasswordForm.Ask(this, _settings.Configuration.DiagnosticsPasswordHash))
+            if (!DiagnosticsPasswordForm.Ask(this, "Inputs and Outputs"))
             {
                 _services.Audit.Write("Inputs and Outputs: wrong diagnostics password");
                 return;
@@ -192,7 +192,7 @@ internal sealed class MainForm : Form
         mTools.DropDownItems.Add(_miUsers);
         mTools.DropDownItems.Add(_miAudit);
         mTools.DropDownItems.Add(new ToolStripSeparator());
-        mTools.DropDownItems.Add(new ToolStripMenuItem("&Change my password...", null, (_, _) =>
+        mTools.DropDownItems.Add(new ToolStripMenuItem("&Change password...", null, (_, _) =>
         {
             if (AppSession.User is null) return;
             using var f = new ChangePasswordForm(AppSession.Users, AppSession.User, requireCurrent: true);
@@ -1010,6 +1010,11 @@ internal sealed class MainForm : Form
             return;
         }
 
+        if (form.NewPassword is not null)
+        {
+            AppSession.SetPassword(form.NewPassword);
+            _services.Audit.Write("Password changed", "Configuration > General");
+        }
         var changes = DescribeChanges(_settings.Configuration, form.Configuration);
         if (folderChanged) changes += (changes.Length > 0 ? "; " : "") + $"DataFolder: \"{_settings.DataFolder}\" -> \"{form.DataFolder}\"";
         _settings.Configuration = form.Configuration;
@@ -1055,7 +1060,7 @@ internal sealed class MainForm : Form
     private async void ShowSettings()
     {
         if (!Require(Core.Security.Permission.EditSettings)) return;
-        if (!DiagnosticsPasswordForm.Ask(this, _settings.Configuration.DiagnosticsPasswordHash, "Settings"))
+        if (!DiagnosticsPasswordForm.Ask(this, "Settings"))
         {
             _services.Audit.Write("Settings: wrong password");
             return;

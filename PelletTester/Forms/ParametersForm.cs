@@ -19,8 +19,8 @@ internal sealed class ParametersForm : DialogBase
         _current = current;
         var p = current;
         AddSection("Valid breaking point (pellets outside are not stored or counted)");
-        _acceptMin = AddRow("Minimum (daN)", Number(0, 100000, 0, (decimal)p.AcceptMinStrength, 5));
-        _acceptMax = AddRow("Maximum (daN, 0 = no limit)", Number(0, 100000, 0, (decimal)p.AcceptMaxStrength, 10));
+        _acceptMin = AddRow("Minimum (value as sent by PLC)", Number(0, 100000, 0, (decimal)p.AcceptMinStrength, 5));
+        _acceptMax = AddRow("Maximum (as sent by PLC, 0 = none)", Number(0, 100000, 0, (decimal)p.AcceptMaxStrength, 10));
 
         AddSection("Statistics and report");
         _exclude = AddRow("Out-of-size pellets", new CheckBox { Text = "Exclude from statistics", Checked = p.ExcludeOutOfSizeRange });

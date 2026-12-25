@@ -28,7 +28,7 @@ The PLC must allow PUT/GET access and DB10 / DB11 must be **non-optimized** — 
 1. Start PelletForce. The program creates:
    - `%ProgramData%\PelletTester\settings.json` – settings
    - `%ProgramData%\PelletTester\alarms.json` – alarm texts (editable, restart the program after editing)
-   - Data folder `D:\CCM_Data` (or `C:\CCM_Data` if there is no D: drive) with `Tests`, `Reports`, `Alarms`, `Logs`
+   - Data folder `D:\CCS_Data` (or `C:\CCS_Data` if there is no D: drive) with `Tests`, `Reports`, `Alarms`, `Logs`
    - `%ProgramData%\PelletTester\users.json` and `maintenance.json` – user accounts and calibration / maintenance plan
 2. There is no login: the program opens directly (as the administrator account). User accounts in *Tools → Users*
    are kept for the audit trail. Diagnostics → Inputs and Outputs asks for the diagnostics password (default `ccm1234`).

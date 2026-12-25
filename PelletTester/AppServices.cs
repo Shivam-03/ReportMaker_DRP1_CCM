@@ -19,6 +19,20 @@ internal static class AppSession
     public static bool Can(Permission p) => User is not null && User.Role.Allows(p);
 
     public static UserStore Users { get; } = new(Path.Combine(SettingsStore.AppFolder, "users.json"));
+
+    /// <summary>
+    /// The one password of the program: asked for Tools > Settings and Diagnostics > Inputs and Outputs, changed with
+    /// Tools > Change password or Configuration > General. It is the password of the running (administrator) account.
+    /// </summary>
+    public static bool CheckPassword(string password) =>
+        User is not null && Users.Find(User.UserName) is { } u && PasswordHasher.Verify(password, u.PasswordHash);
+
+    public static void SetPassword(string password)
+    {
+        if (User is null) throw new InvalidOperationException("No user.");
+        Users.SetPassword(User.UserName, password, mustChange: false);
+        User = Users.Find(User.UserName);
+    }
 }
 
 /// <summary>
@@ -74,7 +88,7 @@ internal sealed class AppServices : IAsyncDisposable
             Log.Error(ex, "Cannot create data folder {Folder}", folders.Root);
             var fallback = new DataFolders(DataFolders.DefaultRoot());
             if (fallback.Root == folders.Root)
-                fallback = new DataFolders(Path.Combine(SettingsStore.AppFolder, "CCM_Data"));
+                fallback = new DataFolders(Path.Combine(SettingsStore.AppFolder, DataFolders.FolderName));
             fallback.EnsureCreated();
             return fallback;
         }
@@ -102,6 +116,9 @@ internal sealed class AppServices : IAsyncDisposable
         var controller = new TestController(poller, store, alarms)
         {
             CompanyName = settings.CompanyName,
+            PlcForceUnit = settings.PlcInterface == PlcInterface.MerkerTags ? settings.PlcForceUnit : Core.Reports.StrengthUnits.DaN,
+            StopPulseAddress = settings.PlcInterface == PlcInterface.MerkerTags
+                && PlcBitAddress.TryParse(settings.StopPulseAddress, out var stop) ? stop : null,
             PelletTargetAddress = settings.PlcInterface == PlcInterface.MerkerTags && settings.PelletTargetEnabled
                 && PlcWordAddress.TryParse(settings.PelletTargetAddress, out var target) ? target : null,
         };

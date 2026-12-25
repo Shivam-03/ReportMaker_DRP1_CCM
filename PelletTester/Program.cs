@@ -23,8 +23,26 @@ internal static class Program
 
         var settingsStore = new SettingsStore();
         var settings = settingsStore.Load();
+        // Data folder renamed CCM_Data -> CCS_Data (version 1.9): move the existing tests and reports along.
+        string? migrated = null;
+        if (string.IsNullOrWhiteSpace(settings.DataFolder))
+        {
+            migrated = DataFolders.MigrateOldFolder(DataFolders.DefaultRoot())
+                       ?? DataFolders.MigrateOldFolder(Path.Combine(SettingsStore.AppFolder, DataFolders.FolderName));
+        }
+        else if (string.Equals(Path.GetFileName(settings.DataFolder.TrimEnd('\\', '/')), DataFolders.OldFolderName, StringComparison.OrdinalIgnoreCase))
+        {
+            var newPath = Path.Combine(Path.GetDirectoryName(settings.DataFolder.TrimEnd('\\', '/'))!, DataFolders.FolderName);
+            migrated = DataFolders.MigrateOldFolder(newPath);
+            if (migrated is not null || Directory.Exists(newPath))
+            {
+                settings.DataFolder = newPath;
+                try { settingsStore.Save(settings); } catch (Exception) { /* logged later if it matters */ }
+            }
+        }
         var folders = AppServices.PrepareDataFolders(settings);
         AppLogging.Configure(folders.Logs);
+        if (migrated is not null) Log.Information("Data folder renamed from {Old} to {New}", DataFolders.OldFolderName, migrated);
         Log.Information("PelletForce {Version} starting. Data folder {Folder}",
             typeof(Program).Assembly.GetName().Version, folders.Root);
 

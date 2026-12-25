@@ -29,7 +29,7 @@ public sealed class AppSettings
     public double PlcForceToDaN => Reports.StrengthUnits.ToDaN(1.0, PlcForceUnit);
 
     // ---- Folders / output
-    /// <summary>Empty = default (D:\CCM_Data, or C:\CCM_Data if D: is missing).</summary>
+    /// <summary>Empty = default (D:\CCS_Data, or C:\CCS_Data if D: is missing).</summary>
     public string DataFolder { get; set; } = "";
     public bool AutoPrint { get; set; }
     public bool IncludeChartsInPdf { get; set; }

@@ -107,6 +107,9 @@ internal sealed class ConfigurationForm : Form
     /// <summary>The edited configuration (valid after OK).</summary>
     public MachineConfiguration Configuration => _cfg;
 
+    /// <summary>New program password typed on the General tab (null = unchanged).</summary>
+    public string? NewPassword { get; private set; }
+
     /// <summary>Data folder chosen on the General tab ("" = default).</summary>
     public string DataFolder => _folder.Text.Trim();
 
@@ -120,7 +123,7 @@ internal sealed class ConfigurationForm : Form
 
         var sys = Group("System Configuration", 940, 250);
         var t = Grid(sys);
-        Row(t, "Password to access Diagnostics:", _diagPassword);
+        Row(t, "Password (Settings, Inputs and Outputs):", _diagPassword);
         Row(t, "PLC Connected:", new Label
         {
             Text = $"Siemens S7-1200 at {_settings.PlcIp} (rack {_settings.PlcRack}, slot {_settings.PlcSlot}) - change in Tools > Settings",
@@ -269,18 +272,19 @@ internal sealed class ConfigurationForm : Form
         var folder = _folder.Text.Trim();
         if (folder.Length > 0 && !Path.IsPathFullyQualified(folder))
         {
-            MessageBox.Show(this, "The destination folder must be a full path, e.g. D:\\CCM_Data.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, "The destination folder must be a full path, e.g. D:\\CCS_Data.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
 
         if (_diagPassword.Text.Length > 0)
         {
-            if (_diagPassword.Text.Length < 4)
+            var rule = Core.Security.UserStore.CheckPasswordRules(_diagPassword.Text, AppSession.UserName);
+            if (rule is not null)
             {
-                MessageBox.Show(this, "The diagnostics password must have at least 4 characters.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, rule, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
-            _cfg.DiagnosticsPasswordHash = AppSettings.HashPassword(_diagPassword.Text);
+            NewPassword = _diagPassword.Text;
         }
         _cfg.MachineSerialNumber = _serial.Text.Trim();
         _cfg.DaysUntilNewCalibration = (int)_calDays.Value;

@@ -102,7 +102,7 @@ public class ReportTextBuilderTests
         Assert.Contains("Delta                     : 78 daN  (PLC)", lines);
         Assert.Contains("Nabla                     : 500 ms  (PLC)", lines);
         Assert.Contains("Lowest / Highest Strength : 20 daN / 1000 daN", lines);
-        Assert.Contains("Pellets ignored           : 3 (breaking point below 50 or above 700 daN)", lines);
+        Assert.Contains("Pellets excluded          : 3 (breaking point below 50 or above 700 daN, not counted)", lines);
     }
 
     [Fact]

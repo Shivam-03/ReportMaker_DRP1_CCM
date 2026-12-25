@@ -56,6 +56,9 @@ public sealed class TestParameters
     public double AcceptMinStrength { get; set; } = 50;
     public double AcceptMaxStrength { get; set; } = 700;
 
+    /// <summary>Unit the range is checked in: the force unit the PLC sends (kgf on site).</summary>
+    public string AcceptRangeUnit { get; set; } = "daN";
+
     public bool IsAccepted(double strengthDaN) =>
         strengthDaN >= AcceptMinStrength && (AcceptMaxStrength <= 0 || strengthDaN <= AcceptMaxStrength);
 

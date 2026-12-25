@@ -79,6 +79,15 @@ public sealed class TestController : IDisposable
     /// </summary>
     public PlcWordAddress? PelletTargetAddress { get; set; }
 
+    /// <summary>
+    /// Unit of the forces the PLC sends (kgf on site). The valid breaking-point range (50..700) is checked on the value
+    /// AS SENT BY THE PLC, so a pellet the PLC reports as 710 is excluded even though it is 696 daN after conversion.
+    /// </summary>
+    public string PlcForceUnit { get; set; } = StrengthUnits.DaN;
+
+    /// <summary>Merker mode: Stop_test (%M4.3), pulsed when the valid pellets are complete but the PLC still expects more.</summary>
+    public PlcBitAddress? StopPulseAddress { get; set; }
+
     /// <summary>Machine serial number copied into every test.</summary>
     public string? MachineSerialNumber { get; set; }
 
@@ -214,6 +223,7 @@ public sealed class TestController : IDisposable
             record.StartTime = now;
             record.Header.DateOfTest = now;
             record.Results = new List<PelletResult>(record.Header.NumberOfPellets); // one slot per pellet of the test
+            record.Parameters.AcceptRangeUnit = StrengthUnits.Normalize(PlcForceUnit);
             _lastCount = current?.PelletCounter ?? 0;
             _lastBatchComplete = current?.Complete ?? false;
             _lastAborted = current?.Aborted ?? false;
@@ -409,7 +419,22 @@ public sealed class TestController : IDisposable
         // The test needs Number of Pellets VALID pellets; excluded pellets are replaced by extra ones (see above).
         int crushed = record.Results.Count + record.IgnoredPellets;
         if (record.Results.Count >= target)
+        {
+            // Target number of valid pellets reached. If the PLC still expects more crushes, stop it.
+            if (StopPulseAddress is { } stop && status.Running && status.PelletCounter < status.PelletTarget)
+            {
+                try
+                {
+                    await PlcPulse.SendAsync(Plc, stop, TimeSpan.FromMilliseconds(500), ct).ConfigureAwait(false);
+                    Logger.Information("{Target} valid pellets reached - Stop_test {Address} sent", target, stop);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Logger.Warning(ex, "Could not send Stop_test {Address}", stop);
+                }
+            }
             Finish(TestStatus.Completed, "");
+        }
         else if (abortedRising)
             Finish(TestStatus.Aborted, "Aborted by PLC (Test_Aborted)");
         else if (completeRising)
@@ -441,7 +466,8 @@ public sealed class TestController : IDisposable
     /// <summary>Stores a pellet if its breaking point is in the valid range, otherwise counts it as ignored.</summary>
     private void Store(TestRecord record, PelletResult pellet)
     {
-        if (record.Parameters.IsAccepted(pellet.Strength))
+        double plcValue = StrengthUnits.FromDaN(pellet.Strength, PlcForceUnit); // back to the unit the PLC sent
+        if (record.Parameters.IsAccepted(plcValue))
         {
             record.Results.Add(pellet);
             PelletsReceived?.Invoke(this, [pellet]);
@@ -449,8 +475,8 @@ public sealed class TestController : IDisposable
         else
         {
             record.IgnoredPellets++;
-            Logger.Information("Pellet ignored: breaking point {Strength} daN outside {Min}..{Max}",
-                pellet.Strength, record.Parameters.AcceptMinStrength, record.Parameters.AcceptMaxStrength);
+            Logger.Information("Pellet excluded: breaking point {Value} {Unit} outside {Min}..{Max}",
+                plcValue, PlcForceUnit, record.Parameters.AcceptMinStrength, record.Parameters.AcceptMaxStrength);
             PelletIgnored?.Invoke(this, pellet);
         }
         SaveInProgress(record);
